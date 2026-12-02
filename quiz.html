@@ -1,0 +1,706 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PaüSiber — Hack the Quiz</title>
+<style>
+  :root {
+    --yellow: #F5F937;
+    --yellow-dark: #D5D820;
+    --bg: #221F1F;
+    --bg2: #393636;
+    --white: #FFFFFF;
+    --dim: #8f8c6a;
+    --green: #7CFF6B;
+    --red: #FF5C5C;
+    --mono: "SF Mono", "SFMono-Regular", Menlo, Consolas, "DejaVu Sans Mono", "Liberation Mono", monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; height: 100%; overflow: hidden;
+    background: var(--bg); color: var(--white);
+    font-family: var(--mono);
+    user-select: none; -webkit-user-select: none;
+    cursor: default;
+  }
+  #rain { position: fixed; inset: 0; z-index: 0; opacity: .18; }
+  /* CRT tarama çizgileri */
+  body::after {
+    content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 50;
+    background: repeating-linear-gradient(to bottom, rgba(0,0,0,0) 0, rgba(0,0,0,0) 2px, rgba(0,0,0,.18) 3px);
+  }
+  .term {
+    position: relative; z-index: 1;
+    width: min(1200px, 94vw); height: min(860px, 92vh);
+    margin: 4vh auto 0;
+    border: 2px solid var(--yellow-dark); border-radius: 12px;
+    background: rgba(34,31,31,.94);
+    box-shadow: 0 0 40px rgba(245,249,55,.15);
+    display: flex; flex-direction: column; overflow: hidden;
+  }
+  .titlebar {
+    display: flex; align-items: center; gap: 10px;
+    padding: 10px 16px; background: var(--bg2);
+    font-size: clamp(13px, 1.4vw, 18px); color: var(--yellow);
+  }
+  .dots span { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 6px; background: #5a5656; }
+  .dots span:first-child { background: var(--yellow); }
+  .titlebar .right { margin-left: auto; color: var(--dim); }
+  .screen { display: none; flex: 1; padding: clamp(16px, 3vw, 40px); flex-direction: column; min-height: 0; }
+  .screen.active { display: flex; }
+  .y { color: var(--yellow); }
+  .dim { color: var(--dim); }
+  .ok { color: var(--green); }
+  .bad { color: var(--red); }
+  .big { font-size: clamp(28px, 4.2vw, 60px); font-weight: 700; line-height: 1.1; }
+  .mid { font-size: clamp(18px, 2.2vw, 30px); line-height: 1.35; }
+  .small { font-size: clamp(14px, 1.5vw, 20px); line-height: 1.4; }
+  .cursor::after { content: "█"; animation: blink 1s steps(1) infinite; color: var(--yellow); margin-left: 4px; }
+  @keyframes blink { 50% { opacity: 0; } }
+  .blink { animation: blink 1.2s steps(1) infinite; }
+  .center { align-items: center; justify-content: center; text-align: center; }
+  kbd {
+    font-family: var(--mono); background: var(--yellow); color: var(--bg);
+    padding: 1px 8px; border-radius: 4px; font-weight: 700;
+  }
+  button { font-family: var(--mono); }
+  .menu-btn { background: none; border: 0; color: var(--dim); font: inherit; cursor: pointer; padding: 0; }
+  .menu-btn:hover { color: var(--yellow); }
+
+
+  /* Açılış */
+  #boot .logo { width: clamp(140px, 20vh, 230px); height: auto; filter: drop-shadow(0 0 25px rgba(245,249,55,.35)); }
+  #boot .log { text-align: left; min-height: 7em; margin: 18px 0; color: var(--dim); }
+  .board { margin-top: 18px; text-align: left; min-width: min(520px, 80vw); }
+  .board h3 { margin: 0 0 6px; color: var(--yellow); font-size: clamp(15px, 1.6vw, 22px); }
+  .board ol { margin: 0; padding-left: 0; list-style: none; }
+  .board li { display: flex; justify-content: space-between; gap: 24px; padding: 2px 0; font-size: clamp(14px, 1.5vw, 20px); }
+  .board li.me { color: var(--bg); background: var(--yellow); padding: 2px 6px; }
+  .board .empty { color: var(--dim); }
+
+  /* Takma ad */
+  #name .prompt { display: flex; align-items: baseline; gap: 12px; margin-top: 24px; }
+  #nick {
+    flex: 1; background: transparent; border: none; border-bottom: 2px solid var(--yellow);
+    color: var(--yellow); font-family: var(--mono); font-size: clamp(24px, 3.4vw, 46px);
+    outline: none; caret-color: var(--yellow); padding: 4px 0;
+  }
+
+  /* Kurallar */
+  #rules ul { list-style: none; padding: 0; margin: 20px 0; }
+  #rules li { margin: 10px 0; }
+  #rules li::before { content: "› "; color: var(--yellow); }
+
+  /* Oyun */
+  .hud { display: flex; gap: 24px; flex-wrap: wrap; align-items: center; font-size: clamp(14px, 1.6vw, 22px); }
+  .hud .lvl { background: var(--yellow); color: var(--bg); padding: 2px 10px; font-weight: 700; }
+  .hud .grow { flex: 1; }
+  .timebar { height: 8px; background: var(--bg2); margin: 14px 0 0; border-radius: 4px; overflow: hidden; }
+  .timebar div { height: 100%; width: 100%; background: var(--yellow); transition: width .1s linear; }
+  .timebar div.low { background: var(--red); }
+  #q { margin: clamp(18px, 3vh, 36px) 0 clamp(12px, 2vh, 24px); min-height: 2.8em; }
+  #opts { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(10px, 1.4vw, 18px); }
+  .opt {
+    text-align: left; background: rgba(57,54,54,.7); color: var(--white);
+    border: 2px solid var(--bg2); border-radius: 8px; cursor: pointer;
+    padding: clamp(12px, 1.8vh, 22px) clamp(12px, 1.4vw, 20px);
+    font-size: clamp(16px, 2vw, 27px); line-height: 1.3;
+    display: flex; gap: 14px; align-items: flex-start;
+    opacity: 0; transform: translateY(6px); transition: opacity .2s, transform .2s, border-color .15s, background .15s;
+  }
+  .opt.show { opacity: 1; transform: none; }
+  .opt .k { color: var(--bg); background: var(--yellow); padding: 0 8px; border-radius: 4px; font-weight: 700; flex: none; }
+  .opt:hover:not(:disabled) { border-color: var(--yellow); }
+  .opt:disabled { cursor: default; }
+  .opt.correct { border-color: var(--green); background: rgba(124,255,107,.15); }
+  .opt.wrong { border-color: var(--red); background: rgba(255,92,92,.15); }
+  .opt.gone { opacity: .15 !important; }
+  .opt code, #q code { color: var(--yellow); }
+  #feedback { margin-top: clamp(12px, 2vh, 24px); min-height: 4.5em; }
+  #feedback .info { color: var(--white); opacity: .9; margin-top: 6px; }
+  .footer { margin-top: auto; display: flex; justify-content: space-between; color: var(--dim); font-size: clamp(12px, 1.3vw, 17px); padding-top: 10px; }
+  #jokerBtn {
+    background: transparent; color: var(--yellow); border: 1px dashed var(--yellow);
+    padding: 2px 10px; font-size: inherit; cursor: pointer; border-radius: 4px;
+  }
+  #jokerBtn:disabled { color: var(--dim); border-color: var(--dim); cursor: default; text-decoration: line-through; }
+
+  /* Seviye geçişi */
+  #levelup .big { color: var(--yellow); }
+
+  /* Bitiş */
+  #end .wrap { display: flex; gap: clamp(20px, 4vw, 60px); align-items: center; justify-content: center; flex: 1; min-height: 0; }
+  #end .wrap > div:first-child { flex: 1; min-width: 0; max-width: 680px; }
+  #end .board { min-width: 0; }
+  #end .qr { flex: none; background: #fff; padding: 14px; border-radius: 10px; text-align: center; color: var(--bg); }
+  #end .qr img { width: clamp(170px, 26vh, 290px); display: block; }
+  #end .qr div { font-weight: 700; margin-top: 6px; font-size: clamp(14px, 1.6vw, 20px); }
+  #end .cta { font-size: clamp(26px, 3.6vw, 52px); color: var(--yellow); font-weight: 700; margin: 10px 0; }
+  .shake { animation: shake .35s; }
+  @keyframes shake { 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
+</style>
+</head>
+<body>
+<canvas id="rain"></canvas>
+
+<div class="term">
+  <div class="titlebar">
+    <span class="dots"><span></span><span></span><span></span></span>
+    <span>pausiber@stant:~$ ./hack_the_quiz</span>
+    <span class="right" id="soundHint">[M] ses: açık</span>
+  </div>
+
+  <!-- 1. Açılış / Yeni oyuncu -->
+  <section class="screen center active" id="boot">
+    <img class="logo" src="assets/logo.png" alt="PaüSiber baykuş logosu">
+    <div class="big y" style="margin-top:14px">HACK THE QUIZ</div>
+    <div class="mid">10 soru · 3 seviye · ~2 dakika</div>
+    <div class="log small" id="bootLog"></div>
+    <div class="mid blink">▶ YENİ OYUNCU — başlamak için <kbd>ENTER</kbd> ya da tıkla</div>
+    <div class="board" id="bootBoard"></div>
+    <div class="footer" style="width:100%"><button id="menuBtn" class="menu-btn"><kbd>ESC</kbd> oyun menüsü</button><span></span></div>
+  </section>
+
+  <!-- 2. Takma ad -->
+  <section class="screen" id="name">
+    <div class="small dim">[sistem] yeni bağlantı algılandı...</div>
+    <div class="big y" style="margin-top:20px">Takma adın ne?</div>
+    <div class="mid dim" style="margin-top:8px">Sadece skor tablosu için. Gerçek adını yazmak zorunda değilsin 😉</div>
+    <div class="prompt">
+      <span class="mid y">login:</span>
+      <input id="nick" maxlength="14" autocomplete="off" spellcheck="false" placeholder="baykus_42">
+    </div>
+    <div class="small dim" style="margin-top:20px">Boş bırakırsan sana rastgele bir ad veririz. <kbd>ENTER</kbd> ile devam.</div>
+    <div class="footer"><span><kbd>ESC</kbd> geri</span><span></span></div>
+  </section>
+
+  <!-- 3. Kurallar -->
+  <section class="screen" id="rules">
+    <div class="big y">Görev: Sisteme sız! 🦉</div>
+    <ul class="mid">
+      <li>3 seviye var: <span class="y">Kullanıcı → Geliştirici → Hacker</span>. Kolaydan zora gider.</li>
+      <li>Her soru için <span class="y">15 saniye</span>. Hızlı cevap = daha çok puan.</li>
+      <li>Cevap vermek için <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd> tuşları ya da fare.</li>
+      <li>Üst üste doğru cevaplar <span class="y">seri bonusu</span> kazandırır.</li>
+      <li>Bir kez <kbd>J</kbd> ile <span class="y">%50 jokeri</span> kullanabilirsin: iki yanlış şık silinir.</li>
+    </ul>
+    <div class="mid">Hazırsan <kbd>ENTER</kbd>'a bas<span class="cursor"></span></div>
+    <div class="footer"><span>Bilgi yok mu? Sorun değil, her soruda bir şey öğreneceksin.</span><span></span></div>
+  </section>
+
+  <!-- 4. Seviye geçişi -->
+  <section class="screen center" id="levelup">
+    <div class="small dim" id="luLog"></div>
+    <div class="big" id="luTitle" style="margin-top:16px"></div>
+    <div class="mid dim" id="luSub" style="margin-top:12px"></div>
+  </section>
+
+  <!-- 5. Oyun -->
+  <section class="screen" id="game">
+    <div class="hud">
+      <span class="lvl" id="hudLvl"></span>
+      <span>soru <span class="y" id="hudNum"></span>/10</span>
+      <span class="grow"></span>
+      <span id="hudStreak"></span>
+      <span>skor <span class="y" id="hudScore">0</span></span>
+      <span>⏱ <span class="y" id="hudTime">15</span></span>
+    </div>
+    <div class="timebar"><div id="timeFill"></div></div>
+    <div class="mid" id="q"></div>
+    <div id="opts"></div>
+    <div class="mid" id="feedback"></div>
+    <div class="footer">
+      <button id="jokerBtn">[J] %50 joker</button>
+      <span id="nextHint"></span>
+    </div>
+  </section>
+
+  <!-- 6. Bitiş -->
+  <section class="screen" id="end">
+    <div class="wrap">
+      <div>
+        <div class="small dim">[oturum kapandı] erişim raporu:</div>
+        <div class="big" style="margin-top:8px">Skorun: <span class="y" id="endScore">0</span></div>
+        <div class="mid" style="margin-top:6px"><span id="endCorrect"></span> · Unvan: <span class="y" id="endTitle"></span></div>
+        <div class="cta">Sen de aramıza katıl! 💛</div>
+        <div class="small">Ön bilgi şartı yok, tüm bölüm ve sınıflar davetli.<br>Öğreniyoruz, üretiyoruz, paylaşıyoruz. 🚀</div>
+        <div class="board" id="endBoard"></div>
+      </div>
+      <div class="qr">
+        <img src="assets/instagram-qr.png" alt="Instagram @pausiber QR kodu">
+        <div>📷 QR'ı okut → @pausiber</div>
+      </div>
+    </div>
+    <div class="footer"><span><span id="endCount"></span></span><span><kbd>ENTER</kbd> yeni oyuncu</span></div>
+  </section>
+</div>
+
+<script>
+"use strict";
+
+/* ---------------- Sorular ----------------
+   a[0] her zaman doğru cevaptır; şıklar oyunda karıştırılır. */
+const POOL = {
+  1: [ // Kullanıcı: herkesin bilebileceği günlük güvenlik
+    { q: "Hangisi en güçlü şifre?", a: ["Baykus!Kahve42#Gece", "123456", "ahmet1999", "qwerty"],
+      i: "Uzun, harf + rakam + sembol karışık ve tahmin edilemeyen şifreler en güçlüsüdür." },
+    { q: "\"Hesabın kapatılacak, hemen bu linke tıkla!\" diyen bir e-posta büyük ihtimalle nedir?", a: ["Oltalama (phishing)", "Sistem güncellemesi", "Yedekleme bildirimi", "Bankadan hediye"],
+      i: "Aciliyet ve korku yaratıp link tıklatmak, oltalama saldırılarının klasik taktiğidir." },
+    { q: "İki adımlı doğrulama (2FA) ne işe yarar?", a: ["Şifreye ek ikinci bir doğrulama katmanı ekler", "İnterneti hızlandırır", "Şifreni iki kez sorar, hepsi bu", "Virüsleri siler"],
+      i: "Şifren çalınsa bile, telefonundaki kod olmadan hesabına girilemez." },
+    { q: "Yerde sahibi belli olmayan bir USB bellek buldun. En doğrusu?", a: ["Bilgisayarına takmamak", "Hemen takıp içine bakmak", "Arkadaşının bilgisayarında denemek", "Okul bilgisayarına takmak"],
+      i: "Zararlı yazılım taşıyan USB'leri ortalığa bırakmak gerçek bir saldırı yöntemidir." },
+    { q: "Yazılım güncellemeleri neden önemlidir?", a: ["Güvenlik açıklarını kapatır", "Sadece yeni emoji getirir", "Pili bitirmek için", "Hiçbir önemi yoktur"],
+      i: "Güncellemeler çoğunlukla bilinen güvenlik açıklarının yamalarını içerir." },
+    { q: "Adres çubuğundaki kilit simgesi (HTTPS) ne anlama gelir?", a: ["Bağlantı şifreli", "Site kesinlikle güvenilir", "Site devlete ait", "Virüs yok"],
+      i: "Kilit sadece bağlantının şifreli olduğunu gösterir. Sahte siteler de HTTPS kullanabilir!" },
+    { q: "Hangisi sosyal mühendisliğe örnektir?", a: ["Kendini IT çalışanı gibi tanıtıp şifreni istemek", "Bilgisayarı formatlamak", "Şifreni düzenli değiştirmek", "Antivirüs kurmak"],
+      i: "Sosyal mühendislik teknolojiyi değil, insanları kandırmayı hedefler." },
+    { q: "Aynı şifreyi her sitede kullanmanın riski nedir?", a: ["Bir site sızarsa tüm hesapların tehlikeye girer", "Hiçbir riski yok", "Şifre unutulmaz, sadece avantaj", "İnternet yavaşlar"],
+      i: "Her hesap için farklı şifre kullan. Şifre yöneticisi bu işi kolaylaştırır." },
+  ],
+  pau: [ // PaüSiber hakkında (her oyunda 1 tane, seviye 1'de)
+    { q: "PaüSiber'in maskotu hangi hayvan?", a: ["Baykuş 🦉", "Kartal", "Kedi", "Penguen"],
+      i: "Baykuş bizim sembolümüz. Gece uyanık, her şeyi görür! 🦉" },
+    { q: "PaüSiber'e katılmak için ne gerekir?", a: ["Hiçbir ön bilgi şartı yok", "Sadece bilgisayar mühendisliği okumak", "En az 3. sınıf olmak", "Hacker sertifikası"],
+      i: "Tüm bölüm ve sınıflar davetli. Merak etmen yeterli!" },
+    { q: "PaüSiber'in mottosu hangisi?", a: ["Öğreniyoruz, üretiyoruz, paylaşıyoruz", "Hackliyoruz, kaçıyoruz", "Uyuyoruz, dinleniyoruz", "Sadece izliyoruz"],
+      i: "Bir de gayri resmi dördüncüsü var: Hayatta kalıyoruz ☕ (kahve ve uzun geceler)." },
+    { q: "PaüSiber hangi yıl kuruldu?", a: ["2016", "2006", "2020", "2024"],
+      i: "2016'dan beri Pamukkale Üniversitesi'nde siber güvenlik topluluğuyuz." },
+    { q: "PaüSiber'in geleneksel hackathon etkinliğinin adı ne?", a: ["Hack Haftası", "Kod Gecesi", "Siber Bayram", "Baykuş Kupası"],
+      i: "Hack Haftası 2026'da \"AI Edition\" olarak yapıldı. Takımlar 1–3 kişi!" },
+  ],
+  2: [ // Geliştirici: web ve Linux temelleri
+    { q: "DNS ne işe yarar?", a: ["Alan adını IP adresine çevirir", "Dosyaları sıkıştırır", "Virüs tarar", "E-posta gönderir"],
+      i: "pausiber.xyz yazınca DNS, bunu bilgisayarın anlayacağı bir IP adresine çevirir." },
+    { q: "HTTPS varsayılan olarak hangi portu kullanır?", a: ["443", "80", "22", "8080"],
+      i: "HTTP 80, HTTPS 443, SSH 22. Portlar sunucudaki kapılar gibidir." },
+    { q: "Linux terminalinde bulunduğun klasörün içeriğini hangi komut listeler?", a: ["<code>ls</code>", "<code>cd</code>", "<code>rm</code>", "<code>exit</code>"],
+      i: "<code>ls</code> listeler, <code>cd</code> klasör değiştirir, <code>rm</code> siler (dikkat!)." },
+    { q: "Bir sitede \"404\" hatası ne anlama gelir?", a: ["Sayfa bulunamadı", "Sunucu çöktü", "Şifre yanlış", "İnternet yok"],
+      i: "4xx hataları istemci tarafını, 5xx hataları sunucu tarafını gösterir." },
+    { q: "Uzaktaki bir Linux sunucuya güvenli bağlanmak için hangisi kullanılır?", a: ["SSH", "FTP", "HTML", "USB"],
+      i: "SSH (Secure Shell) bağlantıyı şifreler. Bizim GNU/Linux eğitiminde de var!" },
+    { q: "Hangisi bir IP adresidir?", a: ["192.168.1.1", "pausiber.xyz", "siberpau@gmail.com", "C:\\Windows"],
+      i: "IPv4 adresleri noktalarla ayrılmış 4 sayıdan oluşur." },
+    { q: "Docker ne işe yarar?", a: ["Uygulamaları konteyner içinde paketleyip çalıştırır", "Gemi takibi yapar", "Fotoğraf düzenler", "Şifre kırar"],
+      i: "Docker ile uygulama \"benim bilgisayarımda çalışıyordu\" bahanesi tarihe karışır." },
+    { q: "Git'te yaptığın değişiklikleri kayıt altına almak için hangi komut kullanılır?", a: ["<code>git commit</code>", "<code>git delete</code>", "<code>git save-me</code>", "<code>git hack</code>"],
+      i: "Biz de tüm eğitim dokümanlarımızı GitHub'da açık kaynak paylaşıyoruz." },
+    { q: "Python'da ekrana yazı yazdıran komut hangisi?", a: ["<code>print(\"Merhaba\")</code>", "<code>echo Merhaba</code>", "<code>say(\"Merhaba\")</code>", "<code>show Merhaba</code>"],
+      i: "Python 101 eğitimimiz tam bunu anlatarak başladı 🐍" },
+    { q: "Bir formu doldurup sunucuya veri göndermek için genelde hangi HTTP metodu kullanılır?", a: ["POST", "GET", "DELETE", "PING"],
+      i: "GET veri ister, POST veri gönderir. \"Web Nasıl Çalışır?\" eğitiminin konusu!" },
+  ],
+  3: [ // Hacker: güvenlik kavramları
+    { q: "Giriş formuna <code>' OR '1'='1</code> yazmak hangi saldırıya örnektir?", a: ["SQL Injection", "DDoS", "Phishing", "Brute force"],
+      i: "Kullanıcı girdisini doğrudan sorguya koyan uygulamalar bu saldırıya açıktır." },
+    { q: "Bir yorum kutusuna <code>&lt;script&gt;alert(1)&lt;/script&gt;</code> yazılıp çalışıyorsa bu hangi açıktır?", a: ["XSS (Cross-Site Scripting)", "SQL Injection", "Buffer overflow", "Man-in-the-middle"],
+      i: "Girdiyi temizlemeden sayfaya basmak, başkalarının tarayıcısında kod çalıştırılmasına yol açar." },
+    { q: "Hash (özet) fonksiyonları için hangisi doğrudur?", a: ["Tek yönlüdür, özetten veri geri elde edilemez", "Kolayca geri çözülür", "Sadece resimler için kullanılır", "Her seferinde farklı sonuç verir"],
+      i: "Şifreler bu yüzden düz metin değil, hash olarak saklanmalıdır." },
+    { q: "Asimetrik şifrelemede herkesle paylaşılabilen anahtar hangisidir?", a: ["Açık anahtar (public key)", "Gizli anahtar (private key)", "Ana şifre", "Wi-Fi şifresi"],
+      i: "Açık anahtarla şifrelenen veriyi sadece gizli anahtarın sahibi çözebilir." },
+    { q: "<code>chmod 777 dosya</code> komutu ne yapar?", a: ["Herkese okuma, yazma ve çalıştırma izni verir", "Dosyayı siler", "Dosyayı şifreler", "Dosyayı gizler"],
+      i: "777 = herkese tam yetki. Güvenlik açısından genelde kötü bir fikir!" },
+    { q: "Brute force saldırısı nedir?", a: ["Tüm olasılıkları tek tek deneyerek şifre bulmak", "Bilgisayara fiziksel olarak vurmak", "Sahte e-posta göndermek", "Wi-Fi'yi kapatmak"],
+      i: "Uzun ve karmaşık şifreler brute force'u pratikte imkânsız hale getirir." },
+    { q: "Siber güvenlik yarışmalarında CTF ne demektir?", a: ["Capture The Flag", "Code To Fix", "Cyber Test File", "Control The Firewall"],
+      i: "CTF'te gizli \"bayrakları\" bulmak için zafiyetleri çözersin. Biz de düzenliyoruz!" },
+    { q: "Jammer (sinyal karıştırıcı) ne yapar?", a: ["Kablosuz sinyalleri parazitle bozar", "Şifreleri çözer", "Wi-Fi'yi hızlandırır", "Telefonu şarj eder"],
+      i: "Kablosuz Haberleşme & Güvenlik 101 eğitimimizde jammer'ın nasıl çalıştığını anlattık." },
+    { q: "Linux'ta <code>sudo</code> ne işe yarar?", a: ["Komutu yetkili (root) kullanıcı olarak çalıştırır", "Bilgisayarı kapatır", "Sudoku açar", "Komutu geri alır"],
+      i: "Büyük güç, büyük sorumluluk getirir: <code>sudo</code> ile çalıştırdığın her şeye dikkat et." },
+    { q: "Bir şifreyi Base64 ile \"kodlamak\" onu güvenli yapar mı?", a: ["Hayır, kodlama şifreleme değildir", "Evet, kırılamaz", "Sadece Pazartesi günleri", "Evet, 256 bit şifreler"],
+      i: "Base64 herkesin anında geri çevirebileceği bir kodlamadır, gizlilik sağlamaz." },
+  ],
+};
+
+const LEVELS = {
+  1: { name: "KULLANICI", sub: "Isınma turu: günlük hayatta siber güvenlik" },
+  2: { name: "GELİŞTİRİCİ", sub: "Web ve Linux'un temelleri" },
+  3: { name: "HACKER", sub: "Son seviye: saldırılar ve şifreleme" },
+};
+const Q_TIME = 15;            // saniye
+const IDLE_MS = 45000;        // menü ekranlarında boşta kalma süresi
+const END_MS = 30000;         // bitiş ekranından otomatik dönüş
+const MENU_IDLE_MS = 90000;   // açılış ekranında boşta kalınca oyun menüsüne dön
+const STORE_KEY = "pausiber_quiz_scores_v1";
+
+/* ---------------- Yardımcılar ---------------- */
+const $ = (id) => document.getElementById(id);
+const shuffle = (arr) => { const a = arr.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const pick = (arr, n) => shuffle(arr).slice(0, n);
+const esc = (s) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const stripTags = (s) => s.replace(/<[^>]+>/g, "");
+
+/* ---------------- Ses (dosya yok, WebAudio ile üretilir) ---------------- */
+let muted = false, actx = null;
+function beep(freq, dur = 0.12, type = "square", vol = 0.06, delay = 0) {
+  if (muted) return;
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    const o = actx.createOscillator(), g = actx.createGain(), t = actx.currentTime + delay;
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g).connect(actx.destination); o.start(t); o.stop(t + dur);
+  } catch (_) { /* ses yoksa sessiz devam */ }
+}
+const sfx = {
+  key: () => beep(900, 0.03, "square", 0.025),
+  ok: () => { beep(660, 0.1); beep(990, 0.15, "square", 0.06, 0.1); },
+  bad: () => { beep(200, 0.25, "sawtooth", 0.07); },
+  tick: () => beep(1200, 0.04, "sine", 0.04),
+  level: () => { [440, 550, 660, 880].forEach((f, i) => beep(f, 0.1, "square", 0.05, i * 0.09)); },
+};
+
+/* ---------------- Skor tablosu (sadece takma ad + skor, localStorage) ---------------- */
+function loadScores() {
+  try {
+    const s = JSON.parse(localStorage.getItem(STORE_KEY));
+    if (!Array.isArray(s)) return [];
+    // localStorage dışarıdan değiştirilmiş olabilir: sadece beklenen alanları ve tipleri al
+    return s.filter((x) => x && typeof x === "object")
+      .map((x) => ({ name: cleanNick(String(x.name ?? "")) || "?", score: Math.max(0, Math.floor(Number(x.score) || 0)), t: Number(x.t) || 0 }));
+  } catch (_) { return []; }
+}
+function saveScore(name, score) {
+  const list = loadScores();
+  const entry = { name, score, t: Date.now() };
+  list.push(entry);
+  list.sort((a, b) => b.score - a.score || a.t - b.t);
+  const top = list.slice(0, 20);
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(top)); } catch (_) {}
+  return { rank: list.indexOf(entry) + 1, entry };
+}
+function renderBoard(el, highlight) {
+  const list = loadScores().slice(0, 5);
+  let html = "<h3>🏆 GÜNÜN EN İYİLERİ</h3>";
+  if (!list.length) html += '<div class="empty small">Henüz skor yok. İlk sen ol!</div>';
+  else html += "<ol>" + list.map((s, i) =>
+    `<li class="${highlight && s.t === highlight.t ? "me" : ""}"><span>${i + 1}. ${esc(s.name)}</span><span>${s.score}</span></li>`).join("") + "</ol>";
+  el.innerHTML = html;
+}
+
+/* ---------------- Ekran yönetimi ---------------- */
+let screen = "boot";
+let idleTimer = null, endTimer = null, endCountTimer = null, bootTyping = null;
+function show(id) {
+  screen = id;
+  document.querySelectorAll(".screen").forEach((s) => s.classList.toggle("active", s.id === id));
+  resetIdle();
+}
+function resetIdle() {
+  clearTimeout(idleTimer);
+  if (screen === "name" || screen === "rules") idleTimer = setTimeout(goBoot, IDLE_MS);
+  else if (screen === "boot") idleTimer = setTimeout(goMenu, MENU_IDLE_MS);
+}
+
+/* ---------------- Açılış ---------------- */
+const BOOT_LINES = [
+  "[ OK ] PaüSiber çekirdeği yüklendi (2016'dan beri)",
+  "[ OK ] Baykuş modülü aktif 🦉",
+  "[ OK ] Kahve seviyesi: kritik ☕",
+  "[ .. ] Yeni oyuncu bekleniyor",
+];
+function goBoot() {
+  stopGame();
+  clearTimeout(endTimer); clearInterval(endCountTimer);
+  show("boot");
+  renderBoard($("bootBoard"));
+  const log = $("bootLog"); log.textContent = "";
+  clearInterval(bootTyping);
+  let i = 0;
+  bootTyping = setInterval(() => {
+    if (i >= BOOT_LINES.length) { clearInterval(bootTyping); return; }
+    log.textContent += (i ? "\n" : "") + BOOT_LINES[i++];
+    log.style.whiteSpace = "pre-line";
+  }, 450);
+}
+
+/* ---------------- Takma ad ---------------- */
+let nickname = "";
+function goName() {
+  show("name");
+  const inp = $("nick"); inp.value = ""; inp.focus();
+}
+function cleanNick(s) {
+  return s.replace(/[^0-9A-Za-zÇĞİÖŞÜçğıöşü_\-. ]/g, "").replace(/\s+/g, " ").trim().slice(0, 14);
+}
+$("nick").addEventListener("input", (e) => {
+  const c = cleanNick(e.target.value.replace(/^\s+/, ""));
+  if (c !== e.target.value.trim()) e.target.value = c;
+  sfx.key(); resetIdle();
+});
+
+/* ---------------- Oyun ---------------- */
+let G = null; // oyun durumu
+function buildQuestions() {
+  const qs = [];
+  const lv1 = pick(POOL[1], 3).map((q) => ({ ...q, lvl: 1 }));
+  lv1.splice(Math.floor(Math.random() * 4), 0, { ...pick(POOL.pau, 1)[0], lvl: 1 });
+  qs.push(...lv1);
+  qs.push(...pick(POOL[2], 3).map((q) => ({ ...q, lvl: 2 })));
+  qs.push(...pick(POOL[3], 3).map((q) => ({ ...q, lvl: 3 })));
+  return qs;
+}
+function startGame() {
+  G = { qs: buildQuestions(), idx: -1, score: 0, correct: 0, streak: 0, joker: true,
+        phase: "idle", timer: null, deadline: 0, lastTick: 0, missesInRow: 0, timeouts: [] };
+  $("jokerBtn").disabled = false;
+  $("hudScore").textContent = "0";
+  nextQuestion();
+}
+function stopGame() {
+  if (!G) return;
+  clearInterval(G.timer); G.timeouts.forEach(clearTimeout);
+  G = null;
+}
+function later(fn, ms) { const t = setTimeout(fn, ms); G.timeouts.push(t); return t; }
+
+function nextQuestion() {
+  G.idx++;
+  if (G.idx >= G.qs.length) return finish();
+  const q = G.qs[G.idx];
+  const prev = G.qs[G.idx - 1];
+  if (!prev || prev.lvl !== q.lvl) return levelUp(q.lvl, () => askQuestion(q));
+  askQuestion(q);
+}
+function levelUp(lvl, then) {
+  G.phase = "levelup";
+  show("levelup");
+  $("luLog").textContent = lvl === 1 ? "> bağlantı kuruluyor..." : "> yetki yükseltiliyor... sudo su";
+  $("luTitle").textContent = `SEVİYE ${lvl}/3: ${LEVELS[lvl].name}`;
+  $("luSub").textContent = LEVELS[lvl].sub;
+  sfx.level();
+  later(then, 1800);
+}
+function askQuestion(q) {
+  show("game");
+  G.phase = "typing";
+  const opts = shuffle(q.a.map((text, i) => ({ text, ok: i === 0 })));
+  G.cur = { q, opts, answered: false };
+  $("hudLvl").textContent = `SEVİYE ${q.lvl} · ${LEVELS[q.lvl].name}`;
+  $("hudNum").textContent = G.idx + 1;
+  $("hudStreak").innerHTML = G.streak >= 2 ? `<span class="y">🔥 seri x${G.streak}</span>` : "";
+  $("hudTime").textContent = Q_TIME;
+  const fill = $("timeFill"); fill.style.width = "100%"; fill.classList.remove("low");
+  $("feedback").innerHTML = ""; $("nextHint").textContent = "";
+
+  const box = $("opts"); box.innerHTML = "";
+  opts.forEach((o, i) => {
+    const b = document.createElement("button");
+    b.className = "opt"; b.disabled = true;
+    b.innerHTML = `<span class="k">${i + 1}</span><span>${o.text}</span>`;
+    b.addEventListener("click", () => answer(i));
+    box.appendChild(b);
+  });
+
+  // Soruyu terminal gibi yaz (HTML etiketlerini bölmeden)
+  const qel = $("q"); qel.classList.add("cursor");
+  const plain = stripTags(q.q).replace(/&lt;/g, "<").replace(/&gt;/g, ">");
+  let n = 0;
+  const step = () => {
+    if (!G || G.phase !== "typing") return;
+    n += 2;
+    if (n >= plain.length) { qel.innerHTML = "&gt; " + q.q; return revealOptions(); }
+    qel.textContent = "> " + plain.slice(0, n);
+    later(step, 18);
+  };
+  step();
+}
+function revealOptions() {
+  $("q").classList.remove("cursor");
+  const btns = [...$("opts").children];
+  btns.forEach((b, i) => later(() => { b.classList.add("show"); }, i * 70));
+  later(() => {
+    btns.forEach((b) => (b.disabled = false));
+    G.phase = "answering";
+    G.deadline = performance.now() + Q_TIME * 1000;
+    G.lastTick = Q_TIME;
+    clearInterval(G.timer);
+    G.timer = setInterval(tick, 100);
+  }, btns.length * 70 + 80);
+}
+function tick() {
+  const left = Math.max(0, (G.deadline - performance.now()) / 1000);
+  $("timeFill").style.width = (left / Q_TIME * 100) + "%";
+  const sec = Math.ceil(left);
+  $("hudTime").textContent = sec;
+  if (sec <= 5) $("timeFill").classList.add("low");
+  if (sec < G.lastTick && sec <= 5 && sec > 0) sfx.tick();
+  G.lastTick = sec;
+  if (left <= 0) answer(-1);
+}
+function useJoker() {
+  if (!G || G.phase !== "answering" || !G.joker) return;
+  G.joker = false; $("jokerBtn").disabled = true;
+  const btns = [...$("opts").children];
+  const wrong = G.cur.opts.map((o, i) => (o.ok ? -1 : i)).filter((i) => i >= 0);
+  pick(wrong, 2).forEach((i) => { btns[i].classList.add("gone"); btns[i].disabled = true; });
+  sfx.key();
+}
+function answer(i) {
+  if (!G || G.phase !== "answering") return;
+  const btns = [...$("opts").children];
+  if (i >= 0 && btns[i].disabled) return; // joker ile silinmiş şık
+  G.phase = "feedback";
+  clearInterval(G.timer);
+  const left = Math.max(0, (G.deadline - performance.now()) / 1000);
+  const { q, opts } = G.cur;
+  const okIdx = opts.findIndex((o) => o.ok);
+  btns.forEach((b) => (b.disabled = true));
+  btns[okIdx].classList.add("correct");
+  const fb = $("feedback");
+  if (i === -1) G.missesInRow++; else G.missesInRow = 0;
+
+  if (i === okIdx) {
+    G.streak++; G.correct++;
+    const base = q.lvl * 100;
+    const speed = Math.round(left * 10);
+    const bonus = G.streak >= 2 ? (G.streak - 1) * 25 : 0;
+    const pts = base + speed + bonus;
+    G.score += pts;
+    sfx.ok();
+    fb.innerHTML = `<span class="ok">✔ ERİŞİM İZNİ VERİLDİ! +${pts}</span> <span class="dim small">(${base} + hız ${speed}${bonus ? " + seri " + bonus : ""})</span>`;
+  } else {
+    G.streak = 0;
+    if (i >= 0) btns[i].classList.add("wrong");
+    sfx.bad();
+    $("game").classList.remove("shake"); void $("game").offsetWidth; $("game").classList.add("shake");
+    fb.innerHTML = `<span class="bad">✘ ${i === -1 ? "SÜRE DOLDU!" : "ERİŞİM REDDEDİLDİ!"}</span> <span class="dim">Doğru cevap: </span><span class="y">${opts[okIdx].text}</span>`;
+  }
+  fb.innerHTML += `<div class="info small">ℹ ${q.i}</div>`;
+  $("hudScore").textContent = G.score;
+  $("hudStreak").innerHTML = G.streak >= 2 ? `<span class="y">🔥 seri x${G.streak}</span>` : "";
+
+  // Oyuncu standdan ayrıldıysa (2 soru üst üste cevapsız) başa dön
+  if (G.missesInRow >= 2) { later(goBoot, 2500); $("nextHint").textContent = "Orada mısın? Başa dönülüyor..."; return; }
+
+  G.canSkipAt = performance.now() + 700; // yanlışlıkla atlamayı önle
+  $("nextHint").innerHTML = "<kbd>ENTER</kbd> devam";
+  G.autoNext = later(nextQuestion, 6000);
+}
+function skipFeedback() {
+  if (!G || G.phase !== "feedback" || performance.now() < G.canSkipAt || G.missesInRow >= 2) return;
+  clearTimeout(G.autoNext);
+  G.phase = "idle";
+  nextQuestion();
+}
+
+/* ---------------- Bitiş ---------------- */
+function title(correct) {
+  if (correct >= 10) return "Elit Baykuş 🦉👑";
+  if (correct >= 8) return "Siber Baykuş 🦉";
+  if (correct >= 6) return "Junior Hacker 💻";
+  if (correct >= 3) return "Meraklı Çaylak 🐣";
+  return "Script Kiddie 🙂 (her usta bir gün çaylaktı!)";
+}
+let endLockUntil = 0;
+function finish() {
+  const { score, correct } = G;
+  stopGame();
+  const { rank, entry } = saveScore(nickname, score);
+  show("end");
+  $("endScore").textContent = score;
+  $("endCorrect").textContent = `${correct}/10 doğru` + (rank <= 5 ? ` · ${rank}. sıradasın!` : "");
+  $("endTitle").textContent = title(correct);
+  renderBoard($("endBoard"), entry);
+  endLockUntil = performance.now() + 3000; // QR'ı okutmadan yanlışlıkla geçmesin
+  let left = END_MS / 1000;
+  $("endCount").textContent = `${left} sn sonra yeni oyuncu ekranı`;
+  clearInterval(endCountTimer);
+  endCountTimer = setInterval(() => { left--; $("endCount").textContent = `${left} sn sonra yeni oyuncu ekranı`; }, 1000);
+  clearTimeout(endTimer);
+  endTimer = setTimeout(goBoot, END_MS);
+}
+
+/* ---------------- Girdi ---------------- */
+function begin() {
+  // Kiosk: ilk etkileşimde tam ekran
+  if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+    document.documentElement.requestFullscreen().catch(() => {});
+  }
+  goName();
+}
+document.addEventListener("keydown", (e) => {
+  if (e.ctrlKey && e.shiftKey && e.code === "KeyX") { // görevli: skor tablosunu sıfırla
+    if (confirm("Skor tablosu silinsin mi?")) { localStorage.removeItem(STORE_KEY); goBoot(); }
+    return;
+  }
+  if (["Meta", "Control", "Alt", "Shift", "Tab"].includes(e.key) || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key === "F11" || e.key === "F5") return;
+  resetIdle();
+  if (e.code === "KeyM" && screen !== "name") {
+    muted = !muted; $("soundHint").textContent = `[M] ses: ${muted ? "kapalı" : "açık"}`; return;
+  }
+  switch (screen) {
+    case "boot":
+      e.preventDefault();
+      if (e.key === "Escape") goMenu(); else begin();
+      break;
+    case "name":
+      if (e.key === "Enter") {
+        e.preventDefault();
+        nickname = cleanNick($("nick").value) || "baykus_" + Math.floor(100 + Math.random() * 900);
+        $("nick").blur(); show("rules");
+      } else if (e.key === "Escape") goBoot();
+      break;
+    case "rules":
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); startGame(); }
+      else if (e.key === "Escape") goBoot();
+      break;
+    case "game": {
+      const map = { "1": 0, "2": 1, "3": 2, "4": 3, a: 0, b: 1, c: 2, d: 3 };
+      const k = e.key.toLocaleLowerCase("tr");
+      if (k in map) { e.preventDefault(); answer(map[k]); }
+      else if (e.code === "KeyJ") useJoker();
+      else if (e.key === "Enter" || e.key === " ") { e.preventDefault(); skipFeedback(); }
+      break;
+    }
+    case "end":
+      if ((e.key === "Enter" || e.key === " ") && performance.now() > endLockUntil) { e.preventDefault(); goBoot(); }
+      break;
+  }
+});
+$("boot").addEventListener("click", begin);
+$("rules").addEventListener("click", () => startGame());
+$("jokerBtn").addEventListener("click", useJoker);
+$("feedback").addEventListener("click", skipFeedback);
+$("end").addEventListener("click", () => { if (performance.now() > endLockUntil) goBoot(); });
+document.addEventListener("mousemove", resetIdle);
+document.addEventListener("contextmenu", (e) => e.preventDefault());
+document.addEventListener("dragstart", (e) => e.preventDefault());
+// Yanlışlıkla sekmeyi kapatmaya karşı uyarı
+let leaving = false;
+window.addEventListener("beforeunload", (e) => { if (leaving) return; e.preventDefault(); e.returnValue = ""; });
+function goMenu() { leaving = true; location.href = "index.html"; }
+$("menuBtn").addEventListener("click", (e) => { e.stopPropagation(); goMenu(); });
+
+/* ---------------- Arka plan: 0/1 yağmuru ---------------- */
+(function rain() {
+  const c = $("rain"), ctx = c.getContext("2d");
+  const chars = "01PAUSIBER{}<>/$#";
+  let cols, drops, size = 18;
+  const resize = () => {
+    c.width = innerWidth; c.height = innerHeight;
+    cols = Math.ceil(c.width / size); drops = Array.from({ length: cols }, () => Math.random() * -50);
+  };
+  resize(); addEventListener("resize", resize);
+  setInterval(() => {
+    ctx.fillStyle = "rgba(34,31,31,.25)"; ctx.fillRect(0, 0, c.width, c.height);
+    ctx.fillStyle = "#F5F937"; ctx.font = size + "px monospace";
+    for (let i = 0; i < cols; i++) {
+      ctx.fillText(chars[Math.floor(Math.random() * chars.length)], i * size, drops[i] * size);
+      if (drops[i] * size > c.height && Math.random() > 0.975) drops[i] = 0;
+      drops[i]++;
+    }
+  }, 70);
+})();
+
+goBoot();
+</script>
+</body>
+</html>

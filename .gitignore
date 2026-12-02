@@ -1,0 +1,6 @@
+# Kiosk modunda açılan tarayıcının profil klasörü (çerez, geçmiş vb. içerir)
+.chrome-kiosk/
+# İşletim sistemi dosyaları
+.DS_Store
+Thumbs.db
+desktop.ini

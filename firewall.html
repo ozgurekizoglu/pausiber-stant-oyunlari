@@ -1,0 +1,923 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PaüSiber — Baykuş Firewall</title>
+<style>
+  :root {
+    --yellow: #F5F937;
+    --yellow-dark: #D5D820;
+    --bg: #221F1F;
+    --bg2: #393636;
+    --white: #FFFFFF;
+    --dim: #8f8c6a;
+    --green: #7CFF6B;
+    --red: #FF5C5C;
+    --mono: "SF Mono", "SFMono-Regular", Menlo, Consolas, "DejaVu Sans Mono", "Liberation Mono", monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; height: 100%; overflow: hidden;
+    background: var(--bg); color: var(--white);
+    font-family: var(--mono);
+    user-select: none; -webkit-user-select: none;
+    cursor: default;
+  }
+  body::after {
+    content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 50;
+    background: repeating-linear-gradient(to bottom, rgba(0,0,0,0) 0, rgba(0,0,0,0) 2px, rgba(0,0,0,.14) 3px);
+  }
+  .term {
+    position: relative; z-index: 1;
+    width: min(1280px, 96vw); height: 94vh;
+    margin: 3vh auto 0;
+    border: 2px solid var(--yellow-dark); border-radius: 12px;
+    background: rgba(34,31,31,.96);
+    box-shadow: 0 0 40px rgba(245,249,55,.15);
+    display: flex; flex-direction: column; overflow: hidden;
+  }
+  .titlebar {
+    display: flex; align-items: center; gap: 10px;
+    padding: 8px 16px; background: var(--bg2);
+    font-size: clamp(13px, 1.4vw, 18px); color: var(--yellow);
+  }
+  .dots span { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 6px; background: #5a5656; }
+  .dots span:first-child { background: var(--yellow); }
+  .titlebar .right { margin-left: auto; color: var(--dim); }
+  .screen { display: none; flex: 1; padding: clamp(16px, 3vw, 40px); flex-direction: column; min-height: 0; position: relative; }
+  .screen.active { display: flex; }
+  .y { color: var(--yellow); }
+  .dim { color: var(--dim); }
+  .ok { color: var(--green); }
+  .bad { color: var(--red); }
+  .big { font-size: clamp(28px, 4.2vw, 60px); font-weight: 700; line-height: 1.1; }
+  .mid { font-size: clamp(18px, 2.1vw, 29px); line-height: 1.35; }
+  .small { font-size: clamp(14px, 1.5vw, 20px); line-height: 1.4; }
+  .cursor::after { content: "█"; animation: blink 1s steps(1) infinite; color: var(--yellow); margin-left: 4px; }
+  @keyframes blink { 50% { opacity: 0; } }
+  .blink { animation: blink 1.2s steps(1) infinite; }
+  .center { align-items: center; justify-content: center; text-align: center; }
+  kbd {
+    font-family: var(--mono); background: var(--yellow); color: var(--bg);
+    padding: 1px 8px; border-radius: 4px; font-weight: 700;
+  }
+
+  /* Açılış */
+  #boot .logo { width: clamp(130px, 19vh, 220px); height: auto; filter: drop-shadow(0 0 25px rgba(245,249,55,.35)); animation: bob 2.4s ease-in-out infinite; }
+  @keyframes bob { 50% { transform: translateY(-10px) rotate(-3deg); } }
+  #boot .threats { font-size: clamp(26px, 3.4vw, 46px); letter-spacing: .3em; margin: 14px 0 6px; }
+  .board { margin-top: 18px; text-align: left; min-width: min(520px, 80vw); }
+  .board h3 { margin: 0 0 6px; color: var(--yellow); font-size: clamp(15px, 1.6vw, 22px); }
+  .board ol { margin: 0; padding-left: 0; list-style: none; }
+  .board li { display: flex; justify-content: space-between; gap: 24px; padding: 2px 0; font-size: clamp(14px, 1.5vw, 20px); }
+  .board li.me { color: var(--bg); background: var(--yellow); padding: 2px 6px; }
+  .board .empty { color: var(--dim); }
+
+  /* Takma ad */
+  #name .prompt { display: flex; align-items: baseline; gap: 12px; margin-top: 24px; }
+  #nick {
+    flex: 1; background: transparent; border: none; border-bottom: 2px solid var(--yellow);
+    color: var(--yellow); font-family: var(--mono); font-size: clamp(24px, 3.4vw, 46px);
+    outline: none; caret-color: var(--yellow); padding: 4px 0;
+  }
+
+  /* Kurallar */
+  #rules ul { list-style: none; padding: 0; margin: 16px 0; }
+  #rules li { margin: 9px 0; }
+  #rules li::before { content: "› "; color: var(--yellow); }
+  .footer { margin-top: auto; display: flex; justify-content: space-between; color: var(--dim); font-size: clamp(12px, 1.3vw, 17px); padding-top: 10px; }
+
+  /* Oyun */
+  #game { padding: 0; }
+  .hud {
+    display: flex; gap: clamp(12px, 2vw, 28px); align-items: center; flex-wrap: wrap;
+    padding: 8px 16px; font-size: clamp(14px, 1.6vw, 22px);
+    border-bottom: 1px solid var(--bg2);
+  }
+  .hud .wave { background: var(--yellow); color: var(--bg); padding: 2px 10px; font-weight: 700; }
+  .hud .grow { flex: 1; }
+  .hp { display: inline-flex; align-items: center; gap: 8px; }
+  .hp .bar { width: clamp(90px, 12vw, 180px); height: 14px; background: var(--bg2); border-radius: 4px; overflow: hidden; }
+  .hp .bar div { height: 100%; width: 100%; background: var(--green); transition: width .15s, background .3s; }
+  #hPow { min-width: 4em; }
+  #cv { flex: 1; width: 100%; min-height: 0; display: block; cursor: none; }
+  .banner {
+    position: absolute; left: 50%; top: 36%; transform: translate(-50%, -50%);
+    text-align: center; pointer-events: none; opacity: 0; transition: opacity .3s;
+    width: 90%;
+  }
+  .banner.show { opacity: 1; }
+  .banner .t { font-size: clamp(30px, 4.6vw, 66px); font-weight: 700; color: var(--yellow); text-shadow: 0 0 20px rgba(245,249,55,.5), 0 3px 0 #000; }
+  .banner .s { font-size: clamp(16px, 1.9vw, 26px); margin-top: 10px; text-shadow: 0 2px 0 #000; }
+
+  /* Bitiş */
+  #end .wrap { display: flex; gap: clamp(20px, 4vw, 60px); align-items: center; justify-content: center; flex: 1; min-height: 0; }
+  #end .wrap > div:first-child { flex: 1; min-width: 0; max-width: 680px; }
+  #end .board { min-width: 0; }
+  #end .qr { flex: none; background: #fff; padding: 14px; border-radius: 10px; text-align: center; color: var(--bg); }
+  #end .qr img { width: clamp(170px, 26vh, 290px); display: block; }
+  #end .qr div { font-weight: 700; margin-top: 6px; font-size: clamp(14px, 1.6vw, 20px); }
+  #end .cta { font-size: clamp(26px, 3.6vw, 52px); color: var(--yellow); font-weight: 700; margin: 10px 0; }
+  .menu-btn { background: none; border: 0; color: var(--dim); font: inherit; cursor: pointer; padding: 0; }
+  .menu-btn:hover { color: var(--yellow); }
+</style>
+</head>
+<body>
+
+<div class="term">
+  <div class="titlebar">
+    <span class="dots"><span></span><span></span><span></span></span>
+    <span>pausiber@stant:~$ ./baykus_firewall</span>
+    <span class="right" id="soundHint">[M] ses: açık</span>
+  </div>
+
+  <!-- 1. Açılış / Yeni oyuncu -->
+  <section class="screen center active" id="boot">
+    <img class="logo" src="assets/logo.png" alt="PaüSiber baykuş logosu">
+    <div class="big y" style="margin-top:14px">BAYKUŞ FIREWALL</div>
+    <div class="threats">🦠🐛🔒🎁</div>
+    <div class="mid">Sunucuya saldırı var! 90 saniye dayanabilir misin?</div>
+    <div class="mid blink" style="margin-top:18px">▶ YENİ OYUNCU — başlamak için <kbd>ENTER</kbd> ya da tıkla</div>
+    <div class="board" id="bootBoard"></div>
+    <div class="footer" style="width:100%"><button id="menuBtn" class="menu-btn"><kbd>ESC</kbd> oyun menüsü</button><span></span></div>
+  </section>
+
+  <!-- 2. Takma ad -->
+  <section class="screen" id="name">
+    <div class="small dim">[sistem] yeni bağlantı algılandı...</div>
+    <div class="big y" style="margin-top:20px">Takma adın ne?</div>
+    <div class="mid dim" style="margin-top:8px">Sadece skor tablosu için. Gerçek adını yazmak zorunda değilsin 😉</div>
+    <div class="prompt">
+      <span class="mid y">login:</span>
+      <input id="nick" maxlength="14" autocomplete="off" spellcheck="false" placeholder="baykus_42">
+    </div>
+    <div class="small dim" style="margin-top:20px">Boş bırakırsan sana rastgele bir ad veririz. <kbd>ENTER</kbd> ile devam.</div>
+    <div class="footer"><span><kbd>ESC</kbd> geri</span><span></span></div>
+  </section>
+
+  <!-- 3. Kurallar -->
+  <section class="screen" id="rules">
+    <div class="big y">Görev: Sunucuyu koru! 🦉</div>
+    <ul class="mid">
+      <li>Baykuşu <span class="y">fareyle</span> ya da <kbd>←</kbd> <kbd>→</kbd> ile kaydır. <span class="y">Ateş otomatik!</span></li>
+      <li>🦠 🐛 🔒 📨 Tehditleri vur, alttaki sunucuya ulaşmasınlar.</li>
+      <li>🎁 "BEDAVA!" hediyeler <span class="y">oltalama tuzağı</span>: sakın değme, vur!</li>
+      <li>☕ 🚀 🔑 💛 Güçlendirmeleri yakala.</li>
+      <li>🪳 Maskotumuz düşerse <span class="y">vurma, yakala!</span></li>
+      <li><kbd>SPACE</kbd> ya da tık: tek kullanımlık <span class="y">sudo rm -rf</span> bombası 💥</li>
+    </ul>
+    <div class="mid">Hazırsan <kbd>ENTER</kbd>'a bas<span class="cursor"></span></div>
+    <div class="footer"><span>Üst üste vuruşlar çarpanı büyütür. Hasar alırsan sıfırlanır.</span><span></span></div>
+  </section>
+
+  <!-- 4. Oyun -->
+  <section class="screen" id="game">
+    <div class="hud">
+      <span class="wave" id="hWave">DALGA 1</span>
+      <span>⏱ <span class="y" id="hTime">90</span></span>
+      <span class="hp">sunucu <span class="bar"><div id="hHp"></div></span></span>
+      <span class="grow"></span>
+      <span id="hPow"></span>
+      <span id="hBomb"></span>
+      <span>x<span class="y" id="hMult">1</span></span>
+      <span>skor <span class="y" id="hScore">0</span></span>
+    </div>
+    <canvas id="cv"></canvas>
+    <div class="banner" id="banner"><div class="t" id="bT"></div><div class="s" id="bS"></div></div>
+  </section>
+
+  <!-- 5. Bitiş -->
+  <section class="screen" id="end">
+    <div class="wrap">
+      <div>
+        <div class="small dim" id="endHead">[oturum kapandı] saldırı raporu:</div>
+        <div class="big" style="margin-top:8px">Skorun: <span class="y" id="endScore">0</span></div>
+        <div class="small" style="margin-top:6px" id="endStats"></div>
+        <div class="mid" style="margin-top:6px">Unvan: <span class="y" id="endTitle"></span></div>
+        <div class="cta">Sen de aramıza katıl! 💛</div>
+        <div class="small">Ön bilgi şartı yok, tüm bölüm ve sınıflar davetli.<br>Öğreniyoruz, üretiyoruz, paylaşıyoruz. 🚀</div>
+        <div class="board" id="endBoard"></div>
+      </div>
+      <div class="qr">
+        <img src="assets/instagram-qr.png" alt="Instagram @pausiber QR kodu">
+        <div>📷 QR'ı okut → @pausiber</div>
+      </div>
+    </div>
+    <div class="footer"><span id="endCount"></span><span><kbd>ENTER</kbd> yeni oyuncu</span></div>
+  </section>
+</div>
+
+<script>
+"use strict";
+
+/* ================= Ayarlar ================= */
+const DURATION = 90;          // saniye
+const IDLE_MS = 45000;        // menü ekranlarında boşta kalma
+const END_MS = 30000;         // bitiş ekranından otomatik dönüş
+const MENU_IDLE_MS = 90000;   // açılış ekranında boşta kalınca oyun menüsüne dön
+const STORE_KEY = "pausiber_firewall_scores_v1";
+
+// Dalgalar: zorluk kademeli artar. rate = saniyedeki doğma sayısı
+const WAVES = [
+  { at: 0,  name: "DALGA 1 · VİRÜSLER", info: "Virüs: kendini başka dosyalara bulaştırarak yayılan zararlı yazılım.",
+    rate: 1.0, types: { virus: 1 } },
+  { at: 22, name: "DALGA 2 · SOLUCAN & OLTALAMA", info: "🎁 \"Bedava hediye!\" diyen her şey tuzak olabilir. Değme, vur!",
+    rate: 1.35, types: { virus: .5, worm: .3, phish: .2 } },
+  { at: 45, name: "DALGA 3 · FİDYE YAZILIMI", info: "🔒 Fidye yazılımı dosyalarını kilitler, para ister. Çok vuruş ister!",
+    rate: 1.5, types: { virus: .4, worm: .28, phish: .17, ransom: .15 } },
+  { at: 68, name: "SON DALGA · DDoS! 📨", info: "DDoS: sunucuyu binlerce sahte istekle boğma saldırısı. Dayan!",
+    rate: 1.0, types: { train: .7, virus: .15, worm: .15 } },
+];
+
+// Boyutlar ve hızlar U (oyun alanı ölçeği) cinsinden
+const ENEMY = {
+  virus:  { e: "🦠", r: .034, hp: 1,  v: .17, pts: 10,  dmg: 6 },
+  worm:   { e: "🐛", r: .036, hp: 2,  v: .15, pts: 25,  dmg: 10, zig: true },
+  phish:  { e: "🎁", r: .036, hp: 1,  v: .20, pts: 30,  dmg: 20, label: "BEDAVA!", harmlessLeak: true },
+  ransom: { e: "🔒", r: .060, hp: 10, v: .065, pts: 120, dmg: 30, label: "FİDYE" },
+  packet: { e: null, r: .024, hp: 1,  v: .30, pts: 5,   dmg: 2 },
+};
+const ITEM = {
+  coffee: { e: "☕", msg: "Kahve molası! Hızlı ateş ☕" },
+  rocket: { e: "🚀", msg: "Üçlü atış! 🚀" },
+  key:    { e: "🔑", msg: "2FA kalkanı aktif! 🔑" },
+  heart:  { e: "💛", msg: "Sunucu onarıldı! +20 💛" },
+  mascot: { e: "🪳", msg: "Maskotu kurtardın! +300 🪳💛" },
+};
+const MASCOT_TIMES = [33, 61];
+const POWER_SEC = 7;
+const MONO = `"SF Mono", "SFMono-Regular", Menlo, Consolas, monospace`;
+
+/* ================= Yardımcılar ================= */
+const $ = (id) => document.getElementById(id);
+const rand = (a, b) => a + Math.random() * (b - a);
+const esc = (s) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+function wpick(obj) {
+  let r = Math.random() * Object.values(obj).reduce((a, b) => a + b, 0);
+  for (const k in obj) { r -= obj[k]; if (r <= 0) return k; }
+  return Object.keys(obj)[0];
+}
+
+/* ================= Ses (WebAudio, dosya yok) ================= */
+let muted = false, actx = null;
+function beep(freq, dur = 0.12, type = "square", vol = 0.05, delay = 0, slide = 0) {
+  if (muted) return;
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    const o = actx.createOscillator(), g = actx.createGain(), t = actx.currentTime + delay;
+    o.type = type; o.frequency.setValueAtTime(freq, t);
+    if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, freq + slide), t + dur);
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g).connect(actx.destination); o.start(t); o.stop(t + dur);
+  } catch (_) {}
+}
+let lastPop = 0;
+const sfx = {
+  key: () => beep(900, 0.03, "square", 0.02),
+  pop: () => { const n = performance.now(); if (n - lastPop < 45) return; lastPop = n; beep(rand(500, 700), 0.07, "square", 0.035, 0, -300); },
+  hit: () => beep(300, 0.04, "square", 0.02),
+  big: () => { beep(160, 0.35, "sawtooth", 0.06, 0, -120); beep(90, 0.4, "square", 0.05, 0.05, -50); },
+  hurt: () => beep(140, 0.25, "sawtooth", 0.07, 0, -80),
+  power: () => [523, 659, 784, 1047].forEach((f, i) => beep(f, 0.09, "square", 0.045, i * 0.06)),
+  sad: () => [400, 300, 200].forEach((f, i) => beep(f, 0.18, "triangle", 0.07, i * 0.15)),
+  wave: () => [440, 550, 660, 880].forEach((f, i) => beep(f, 0.1, "square", 0.05, i * 0.09)),
+  count: (hi) => beep(hi ? 1046 : 523, hi ? 0.35 : 0.15, "square", 0.05),
+  bomb: () => { beep(1200, 0.6, "sawtooth", 0.06, 0, -1150); beep(60, 0.7, "square", 0.07, 0.1, -20); },
+};
+
+/* ================= Skor tablosu (takma ad + skor, localStorage) ================= */
+function loadScores() {
+  try {
+    const s = JSON.parse(localStorage.getItem(STORE_KEY));
+    if (!Array.isArray(s)) return [];
+    // localStorage dışarıdan değiştirilmiş olabilir: sadece beklenen alanları ve tipleri al
+    return s.filter((x) => x && typeof x === "object")
+      .map((x) => ({ name: cleanNick(String(x.name ?? "")) || "?", score: Math.max(0, Math.floor(Number(x.score) || 0)), t: Number(x.t) || 0 }));
+  } catch (_) { return []; }
+}
+function saveScore(name, score) {
+  const list = loadScores();
+  const entry = { name, score, t: Date.now() };
+  list.push(entry);
+  list.sort((a, b) => b.score - a.score || a.t - b.t);
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(list.slice(0, 20))); } catch (_) {}
+  return { rank: list.indexOf(entry) + 1, entry };
+}
+function renderBoard(el, highlight) {
+  const list = loadScores().slice(0, 5);
+  let html = "<h3>🏆 GÜNÜN EN İYİ FIREWALL'LARI</h3>";
+  if (!list.length) html += '<div class="empty small">Henüz skor yok. İlk sen ol!</div>';
+  else html += "<ol>" + list.map((s, i) =>
+    `<li class="${highlight && s.t === highlight.t ? "me" : ""}"><span>${i + 1}. ${esc(s.name)}</span><span>${s.score}</span></li>`).join("") + "</ol>";
+  el.innerHTML = html;
+}
+
+/* ================= Ekran yönetimi ================= */
+let screen = "boot";
+let idleTimer = null, endTimer = null, endCountTimer = null;
+function show(id) {
+  screen = id;
+  document.querySelectorAll(".screen").forEach((s) => s.classList.toggle("active", s.id === id));
+  resetIdle();
+}
+function resetIdle() {
+  clearTimeout(idleTimer);
+  if (screen === "name" || screen === "rules") idleTimer = setTimeout(goBoot, IDLE_MS);
+  else if (screen === "boot") idleTimer = setTimeout(goMenu, MENU_IDLE_MS);
+}
+function goBoot() {
+  stopGame();
+  clearTimeout(endTimer); clearInterval(endCountTimer);
+  show("boot");
+  renderBoard($("bootBoard"));
+}
+
+/* ================= Takma ad ================= */
+let nickname = "";
+function goName() { show("name"); const inp = $("nick"); inp.value = ""; inp.focus(); }
+function cleanNick(s) {
+  return s.replace(/[^0-9A-Za-zÇĞİÖŞÜçğıöşü_\-. ]/g, "").replace(/\s+/g, " ").trim().slice(0, 14);
+}
+$("nick").addEventListener("input", (e) => {
+  const c = cleanNick(e.target.value.replace(/^\s+/, ""));
+  if (c !== e.target.value.trim()) e.target.value = c;
+  sfx.key(); resetIdle();
+});
+
+/* ================= Canvas ve sprite önbelleği ================= */
+const cv = $("cv"), ctx = cv.getContext("2d");
+let CW = 800, CH = 600, U = 600, DPR = 1;
+const logoImg = new Image(); logoImg.src = "assets/logo.png";
+const spriteCache = new Map();
+function sprite(emoji, size) {
+  const px = Math.max(8, Math.round(size));
+  const key = emoji + px;
+  let c = spriteCache.get(key);
+  if (!c) {
+    c = document.createElement("canvas");
+    const s = Math.ceil(px * 1.3 * DPR);
+    c.width = c.height = s;
+    const g = c.getContext("2d");
+    g.textAlign = "center"; g.textBaseline = "middle";
+    g.font = `${px * DPR}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`;
+    g.fillText(emoji, s / 2, s / 2 + px * DPR * 0.06);
+    spriteCache.set(key, c);
+  }
+  return c;
+}
+function drawSprite(emoji, x, y, size, alpha = 1) {
+  const c = sprite(emoji, size), d = c.width / DPR;
+  if (alpha !== 1) ctx.globalAlpha = alpha;
+  ctx.drawImage(c, x - d / 2, y - d / 2, d, d);
+  if (alpha !== 1) ctx.globalAlpha = 1;
+}
+function resizeCanvas() {
+  const r = cv.getBoundingClientRect();
+  if (!r.width || !r.height) return;
+  DPR = window.devicePixelRatio || 1;
+  CW = r.width; CH = r.height;
+  U = Math.min(CH, CW / 1.15);
+  cv.width = Math.round(CW * DPR); cv.height = Math.round(CH * DPR);
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  spriteCache.clear();
+  if (G) {
+    G.p.y = CH - U * 0.085; G.p.r = U * 0.045;
+    G.p.x = Math.min(Math.max(G.p.x, G.p.r), CW - G.p.r); G.p.tx = G.p.x;
+  }
+}
+new ResizeObserver(resizeCanvas).observe(cv);
+
+/* ================= Oyun durumu ================= */
+let G = null, raf = 0, lastFrame = 0;
+const keys = { left: false, right: false };
+
+function startGame() {
+  show("game");
+  resizeCanvas();
+  G = {
+    phase: "count", cd: 3, lastCd: 4,
+    t: 0, score: 0, hp: 100, combo: 0, mult: 1, bomb: 1,
+    p: { x: CW / 2, tx: CW / 2, y: CH - U * 0.085, r: U * 0.045 },
+    bullets: [], enemies: [], items: [], parts: [], texts: [],
+    fireCd: 0, rapidUntil: 0, tripleUntil: 0, shieldUntil: 0,
+    wave: -1, spawnAcc: 0, nextItem: 6, mascotIdx: 0,
+    kills: 0, leaks: 0, phishCaught: 0, mascotSaved: 0, mascotShot: 0,
+    shake: 0, flash: 0, redFlash: 0, bannerTimer: null, endTimer: null,
+  };
+  keys.left = keys.right = false;
+  updateHud();
+  cancelAnimationFrame(raf);
+  lastFrame = performance.now();
+  raf = requestAnimationFrame(loop);
+}
+function stopGame() {
+  cancelAnimationFrame(raf);
+  if (G) { clearTimeout(G.bannerTimer); clearTimeout(G.endTimer); }
+  $("banner").classList.remove("show");
+  G = null;
+}
+
+function banner(title, sub, ms = 2600) {
+  $("bT").textContent = title; $("bS").textContent = sub || "";
+  $("banner").classList.add("show");
+  clearTimeout(G.bannerTimer);
+  G.bannerTimer = setTimeout(() => $("banner").classList.remove("show"), ms);
+}
+function floatText(x, y, text, color = "#F5F937", size = 0.032) {
+  G.texts.push({ x, y, text, color, size, life: 1 });
+}
+function burst(x, y, color, n = 12, speed = 0.5) {
+  for (let i = 0; i < n && G.parts.length < 500; i++) {
+    const a = Math.random() * Math.PI * 2, v = rand(0.2, 1) * speed * U;
+    G.parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: rand(0.4, 0.8), color, s: rand(2, 5) });
+  }
+}
+
+/* ---------- Doğma ---------- */
+function spawnEnemy(type) {
+  const w = WAVES[G.wave];
+  const ramp = 1 + (G.t - w.at) * 0.008 + G.wave * 0.06;
+  if (type === "train") { // DDoS: dikey paket treni
+    const d = ENEMY.packet, r = d.r * U, x = rand(r, CW - r), n = 4 + Math.floor(Math.random() * 3);
+    for (let i = 0; i < n; i++) G.enemies.push(mkEnemy("packet", x + rand(-4, 4), -r - i * r * 2.6, ramp));
+    return;
+  }
+  if (type === "ransom" && G.enemies.filter((e) => e.type === "ransom").length >= 2) type = "virus";
+  const r = ENEMY[type].r * U;
+  G.enemies.push(mkEnemy(type, rand(r, CW - r), -r, ramp));
+}
+function mkEnemy(type, x, y, ramp) {
+  const d = ENEMY[type];
+  return { type, d, x, bx: x, y, r: d.r * U, hp: d.hp, v: d.v * U * rand(0.85, 1.2) * ramp,
+           ph: Math.random() * 6.28, hitT: 0 };
+}
+function spawnItem(type) {
+  const r = U * (type === "mascot" ? 0.045 : 0.034);
+  G.items.push({ type, x: rand(r * 2, CW - r * 2), y: -r, r, v: U * (type === "mascot" ? 0.09 : 0.12), ph: Math.random() * 6.28 });
+}
+
+/* ---------- Puan / hasar ---------- */
+function addKill(e) {
+  G.combo++;
+  G.mult = Math.min(5, 1 + Math.floor(G.combo / 12));
+  const pts = e.d.pts * G.mult;
+  G.score += pts; G.kills++;
+  const col = e.type === "phish" ? "#FF8ADB" : e.type === "ransom" ? "#FFB347" : "#F5F937";
+  burst(e.x, e.y, col, e.type === "ransom" ? 40 : 12, e.type === "ransom" ? 0.8 : 0.5);
+  if (e.type === "phish") floatText(e.x, e.y, `Tuzağı fark ettin! +${pts}`, "#FF8ADB", 0.028);
+  else floatText(e.x, e.y, "+" + pts, col, e.type === "ransom" ? 0.05 : 0.03);
+  if (e.type === "ransom") { sfx.big(); G.shake = Math.max(G.shake, 0.3); } else sfx.pop();
+}
+function hurt(amount, x, y, label) {
+  if (G.t < G.shieldUntil) { floatText(x, y, "🔑 engellendi", "#7CFF6B", 0.026); sfx.hit(); return; }
+  G.hp = Math.max(0, G.hp - amount);
+  G.combo = 0; G.mult = 1;
+  G.redFlash = 0.35; G.shake = Math.max(G.shake, 0.25);
+  if (label) floatText(x, y, label, "#FF5C5C", 0.034);
+  sfx.hurt();
+}
+function useBomb() {
+  if (!G || G.phase !== "play" || G.bomb <= 0) return;
+  G.bomb--;
+  G.flash = 1; G.shake = 0.6;
+  sfx.bomb();
+  const list = G.enemies; G.enemies = [];
+  list.forEach((e) => { if (e.y > -e.r) addKill(e); else G.enemies.push(e); });
+  banner("sudo rm -rf /tehditler 💥", "Ekran temizlendi!", 1400);
+  updateHud();
+}
+
+/* ---------- Ana döngü ---------- */
+function loop(now) {
+  if (!G) return;
+  const dt = Math.min(0.05, (now - lastFrame) / 1000);
+  lastFrame = now;
+  update(dt);
+  draw(now / 1000);
+  if (G) raf = requestAnimationFrame(loop);
+}
+
+function movePlayer(dt) {
+  const p = G.p, speed = U * 1.25;
+  if (keys.left || keys.right) {
+    p.x += ((keys.right ? 1 : 0) - (keys.left ? 1 : 0)) * speed * dt;
+    p.tx = p.x;
+  } else {
+    p.x += (p.tx - p.x) * Math.min(1, dt * 16);
+  }
+  p.x = Math.min(Math.max(p.x, p.r), CW - p.r);
+}
+
+function update(dt) {
+  movePlayer(dt);
+  updateFx(dt);
+
+  if (G.phase === "count") {
+    G.cd -= dt;
+    const c = Math.ceil(G.cd);
+    if (c !== G.lastCd) { G.lastCd = c; if (c > 0) sfx.count(false); }
+    if (G.cd <= 0) { G.phase = "play"; sfx.count(true); }
+    return;
+  }
+  if (G.phase !== "play") return;
+
+  G.t += dt;
+  // Dalga geçişi
+  while (G.wave + 1 < WAVES.length && G.t >= WAVES[G.wave + 1].at) {
+    G.wave++;
+    const w = WAVES[G.wave];
+    banner(w.name, w.info, 3000);
+    sfx.wave();
+  }
+  if (G.t >= DURATION) return endGame(true);
+
+  // Düşman doğma
+  const w = WAVES[G.wave];
+  G.spawnAcc += dt * w.rate * (1 + (G.t - w.at) * 0.012);
+  while (G.spawnAcc >= 1) { G.spawnAcc -= 1; spawnEnemy(wpick(w.types)); }
+
+  // Güçlendirme ve maskot
+  if (G.t >= G.nextItem) {
+    const pool = G.hp < 60 ? ["coffee", "rocket", "key", "heart", "heart"] : ["coffee", "rocket", "key", "heart"];
+    spawnItem(pool[Math.floor(Math.random() * pool.length)]);
+    G.nextItem = G.t + rand(6, 9);
+  }
+  if (G.mascotIdx < MASCOT_TIMES.length && G.t >= MASCOT_TIMES[G.mascotIdx]) {
+    G.mascotIdx++; spawnItem("mascot");
+    floatText(CW / 2, CH * 0.18, "Maskot düşüyor! Vurma, yakala! 🪳", "#F5F937", 0.034);
+  }
+
+  // Ateş
+  const p = G.p;
+  G.fireCd -= dt;
+  if (G.fireCd <= 0) {
+    G.fireCd = G.t < G.rapidUntil ? 0.075 : 0.17;
+    const vy = -U * 1.15, y = p.y - p.r * 0.9;
+    G.bullets.push({ x: p.x, y, vx: 0, vy });
+    if (G.t < G.tripleUntil) {
+      G.bullets.push({ x: p.x - p.r * 0.5, y, vx: -U * 0.22, vy });
+      G.bullets.push({ x: p.x + p.r * 0.5, y, vx: U * 0.22, vy });
+    }
+  }
+
+  // Mermiler
+  for (const b of G.bullets) { b.x += b.vx * dt; b.y += b.vy * dt; }
+
+  // Düşmanlar
+  for (const e of G.enemies) {
+    e.y += e.v * dt;
+    if (e.d.zig) e.x = Math.min(Math.max(e.bx + Math.sin(G.t * 3 + e.ph) * U * 0.08, e.r), CW - e.r);
+    if (e.hitT > 0) e.hitT -= dt;
+  }
+  // Eşyalar
+  for (const it of G.items) {
+    it.y += it.v * dt;
+    if (it.type === "mascot") it.x = Math.min(Math.max(it.x + Math.sin(G.t * 2 + it.ph) * U * 0.1 * dt, it.r), CW - it.r);
+  }
+
+  // Mermi çarpışmaları
+  const bw = U * 0.008;
+  for (const b of G.bullets) {
+    if (b.dead) continue;
+    for (const e of G.enemies) {
+      if (e.dead || e.y < -e.r) continue;
+      const dx = b.x - e.x, dy = b.y - e.y;
+      if (dx * dx + dy * dy < (e.r + bw) * (e.r + bw)) {
+        b.dead = true; e.hp--; e.hitT = 0.08;
+        if (e.hp <= 0) { e.dead = true; addKill(e); } else { sfx.hit(); burst(b.x, b.y, "#fff", 3, 0.3); }
+        break;
+      }
+    }
+    if (b.dead) continue;
+    for (const it of G.items) {
+      if (it.type !== "mascot" || it.dead) continue;
+      const dx = b.x - it.x, dy = b.y - it.y;
+      if (dx * dx + dy * dy < (it.r + bw) * (it.r + bw)) {
+        b.dead = true; it.dead = true;
+        G.score = Math.max(0, G.score - 150); G.mascotShot++;
+        G.combo = 0; G.mult = 1;
+        burst(it.x, it.y, "#c08040", 20, 0.5);
+        floatText(it.x, it.y, "Maskotu vurdun! -150 😢", "#FF5C5C", 0.034);
+        sfx.sad();
+        break;
+      }
+    }
+  }
+
+  // Oyuncu ile çarpışma ve sızıntı
+  for (const e of G.enemies) {
+    if (e.dead) continue;
+    const dx = p.x - e.x, dy = p.y - e.y, rr = p.r * 0.8 + e.r * 0.8;
+    if (dx * dx + dy * dy < rr * rr) {
+      e.dead = true;
+      burst(e.x, e.y, "#FF5C5C", 14, 0.5);
+      if (e.type === "phish") { G.phishCaught++; hurt(e.d.dmg, e.x, e.y - e.r, "Oltalandın! 🎣 -" + e.d.dmg); }
+      else hurt(e.d.dmg, e.x, e.y - e.r, "Çarpışma! -" + e.d.dmg);
+      continue;
+    }
+    if (e.y - e.r > CH) {
+      e.dead = true;
+      if (!e.d.harmlessLeak) { G.leaks++; hurt(e.d.dmg, e.x, CH - U * 0.04, "-" + e.d.dmg); }
+    }
+  }
+  // Eşya yakalama
+  for (const it of G.items) {
+    if (it.dead) continue;
+    const dx = p.x - it.x, dy = p.y - it.y, rr = p.r + it.r;
+    if (dx * dx + dy * dy < rr * rr) { it.dead = true; collect(it); }
+    else if (it.y - it.r > CH) it.dead = true;
+  }
+
+  G.bullets = G.bullets.filter((b) => !b.dead && b.y > -20 && b.x > -20 && b.x < CW + 20);
+  G.enemies = G.enemies.filter((e) => !e.dead);
+  G.items = G.items.filter((i) => !i.dead);
+
+  updateHud();
+  if (G.hp <= 0) endGame(false);
+}
+
+function collect(it) {
+  const info = ITEM[it.type];
+  sfx.power();
+  burst(it.x, it.y, "#7CFF6B", 16, 0.4);
+  switch (it.type) {
+    case "coffee": G.rapidUntil = G.t + POWER_SEC; break;
+    case "rocket": G.tripleUntil = G.t + POWER_SEC; break;
+    case "key": G.shieldUntil = G.t + POWER_SEC - 1; break;
+    case "heart": G.hp = Math.min(100, G.hp + 20); break;
+    case "mascot": G.score += 300; G.mascotSaved++; break;
+  }
+  floatText(it.x, it.y - it.r * 2, info.msg, "#7CFF6B", 0.03);
+}
+
+function updateFx(dt) {
+  for (const q of G.parts) { q.x += q.vx * dt; q.y += q.vy * dt; q.vx *= 0.96; q.vy *= 0.96; q.life -= dt; }
+  G.parts = G.parts.filter((q) => q.life > 0);
+  for (const t of G.texts) { t.y -= U * 0.08 * dt; t.life -= dt * 0.7; }
+  G.texts = G.texts.filter((t) => t.life > 0);
+  G.shake = Math.max(0, G.shake - dt);
+  G.flash = Math.max(0, G.flash - dt * 2);
+  G.redFlash = Math.max(0, G.redFlash - dt);
+}
+
+/* ---------- HUD ---------- */
+let hudCache = {};
+function setText(id, v) { if (hudCache[id] !== v) { hudCache[id] = v; $(id).textContent = v; } }
+function updateHud() {
+  const w = G.wave >= 0 ? WAVES[G.wave].name.split(" · ")[0] : "HAZIRLAN";
+  setText("hWave", w);
+  setText("hTime", String(Math.max(0, Math.ceil(DURATION - G.t))));
+  setText("hScore", String(G.score));
+  setText("hMult", String(G.mult));
+  setText("hBomb", G.bomb > 0 ? "💥 [SPACE]" : "");
+  const pw = [];
+  if (G.t < G.rapidUntil) pw.push("☕");
+  if (G.t < G.tripleUntil) pw.push("🚀");
+  if (G.t < G.shieldUntil) pw.push("🔑");
+  setText("hPow", pw.join(" "));
+  const hp = $("hHp");
+  if (hudCache.hp !== G.hp) {
+    hudCache.hp = G.hp;
+    hp.style.width = G.hp + "%";
+    hp.style.background = G.hp > 60 ? "#7CFF6B" : G.hp > 30 ? "#F5F937" : "#FF5C5C";
+  }
+}
+
+/* ---------- Çizim ---------- */
+function draw(time) {
+  ctx.save();
+  ctx.clearRect(0, 0, CW, CH);
+  if (G.shake > 0) { const m = G.shake * U * 0.03; ctx.translate(rand(-m, m), rand(-m, m)); }
+
+  // Arka plan ızgarası (yukarıdan akan)
+  const gs = U * 0.08, off = (time * U * 0.05) % gs;
+  ctx.strokeStyle = "rgba(245,249,55,0.05)"; ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let x = (CW % gs) / 2; x < CW; x += gs) { ctx.moveTo(x, 0); ctx.lineTo(x, CH); }
+  for (let y = off - gs; y < CH; y += gs) { ctx.moveTo(0, y); ctx.lineTo(CW, y); }
+  ctx.stroke();
+
+  // Alttaki sunucu çizgisi
+  const by = CH - 3;
+  ctx.fillStyle = G.redFlash > 0 ? `rgba(255,92,92,${0.3 + G.redFlash})` : "rgba(245,249,55,0.5)";
+  for (let x = 0; x < CW; x += 24) ctx.fillRect(x, by, 14, 3);
+  ctx.font = `${Math.round(U * 0.022)}px ${MONO}`;
+  ctx.fillStyle = "rgba(245,249,55,0.35)"; ctx.textAlign = "left"; ctx.textBaseline = "bottom";
+  ctx.fillText("▼ SUNUCU (pausiber.xyz)", 8, by - 4);
+
+  // Eşyalar
+  for (const it of G.items) {
+    const glow = 0.5 + 0.5 * Math.sin(time * 6 + it.ph);
+    ctx.fillStyle = it.type === "mascot" ? `rgba(245,249,55,${0.15 + glow * 0.15})` : `rgba(124,255,107,${0.12 + glow * 0.12})`;
+    ctx.beginPath(); ctx.arc(it.x, it.y, it.r * 1.25, 0, 6.29); ctx.fill();
+    drawSprite(ITEM[it.type].e, it.x, it.y, it.r * (it.type === "mascot" ? 2 : 1.7));
+    if (it.type === "mascot") {
+      ctx.font = `bold ${Math.round(U * 0.02)}px ${MONO}`;
+      ctx.fillStyle = "#F5F937"; ctx.textAlign = "center"; ctx.textBaseline = "bottom";
+      ctx.fillText("MASKOT 💛", it.x, it.y - it.r * 1.3);
+    }
+  }
+
+  // Düşmanlar
+  const font = MONO;
+  for (const e of G.enemies) {
+    if (e.type === "packet") {
+      const s = e.r * 2;
+      ctx.fillStyle = e.hitT > 0 ? "#fff" : "#FF5C5C";
+      ctx.fillRect(e.x - s / 2, e.y - s * 0.35, s, s * 0.7);
+      ctx.fillStyle = "#221F1F"; ctx.font = `bold ${Math.round(s * 0.36)}px ${font}`;
+      ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText("GET", e.x, e.y + 1);
+      continue;
+    }
+    const wob = e.type === "virus" ? Math.sin(time * 5 + e.ph) * 0.3 : 0;
+    ctx.save(); ctx.translate(e.x, e.y); if (wob) ctx.rotate(wob);
+    drawSprite(e.d.e, 0, 0, e.r * 1.9, e.hitT > 0 ? 0.5 : 1);
+    ctx.restore();
+    if (e.d.label) {
+      ctx.font = `bold ${Math.round(U * 0.018)}px ${font}`;
+      ctx.textAlign = "center"; ctx.textBaseline = "bottom";
+      ctx.fillStyle = e.type === "phish" ? "#FF8ADB" : "#FFB347";
+      ctx.fillText(e.d.label, e.x, e.y - e.r * 1.05);
+    }
+    if (e.type === "ransom") {
+      const w = e.r * 1.8, h = 5;
+      ctx.fillStyle = "#393636"; ctx.fillRect(e.x - w / 2, e.y + e.r * 1.05, w, h);
+      ctx.fillStyle = "#FFB347"; ctx.fillRect(e.x - w / 2, e.y + e.r * 1.05, w * e.hp / e.d.hp, h);
+    }
+  }
+
+  // Mermiler
+  ctx.fillStyle = "#F5F937";
+  const bw = Math.max(3, U * 0.007), bh = U * 0.026;
+  for (const b of G.bullets) ctx.fillRect(b.x - bw / 2, b.y - bh / 2, bw, bh);
+
+  // Oyuncu (baykuş)
+  const p = G.p;
+  ctx.fillStyle = "rgba(245,249,55,0.12)";
+  ctx.beginPath(); ctx.arc(p.x, p.y, p.r * 1.35, 0, 6.29); ctx.fill();
+  if (logoImg.complete && logoImg.naturalWidth) ctx.drawImage(logoImg, p.x - p.r, p.y - p.r, p.r * 2, p.r * 2);
+  else { ctx.fillStyle = "#F5F937"; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 6.29); ctx.fill(); }
+  if (G.t < G.shieldUntil) {
+    const left = G.shieldUntil - G.t;
+    if (left > 1.5 || Math.floor(time * 8) % 2) {
+      ctx.strokeStyle = "#7CFF6B"; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.r * 1.45, 0, 6.29); ctx.stroke();
+    }
+  }
+
+  // Parçacıklar
+  for (const q of G.parts) {
+    ctx.globalAlpha = Math.min(1, q.life * 2);
+    ctx.fillStyle = q.color; ctx.fillRect(q.x, q.y, q.s, q.s);
+  }
+  ctx.globalAlpha = 1;
+
+  // Yüzen yazılar
+  ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  for (const t of G.texts) {
+    ctx.globalAlpha = Math.min(1, t.life * 1.5);
+    ctx.font = `bold ${Math.round(U * t.size)}px ${font}`;
+    ctx.fillStyle = "#000"; ctx.fillText(t.text, t.x + 2, t.y + 2);
+    ctx.fillStyle = t.color; ctx.fillText(t.text, t.x, t.y);
+  }
+  ctx.globalAlpha = 1;
+  ctx.restore();
+
+  // Ekran efektleri
+  if (G.flash > 0) { ctx.fillStyle = `rgba(245,249,55,${G.flash * 0.5})`; ctx.fillRect(0, 0, CW, CH); }
+  if (G.redFlash > 0) {
+    const g = ctx.createLinearGradient(0, CH, 0, CH * 0.6);
+    g.addColorStop(0, `rgba(255,92,92,${G.redFlash})`); g.addColorStop(1, "rgba(255,92,92,0)");
+    ctx.fillStyle = g; ctx.fillRect(0, CH * 0.6, CW, CH * 0.4);
+  }
+
+  // Geri sayım
+  if (G.phase === "count") {
+    const c = Math.ceil(G.cd);
+    const frac = G.cd - Math.floor(G.cd);
+    ctx.font = `bold ${Math.round(U * (0.2 + frac * 0.08))}px ${font}`;
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillStyle = "#F5F937";
+    ctx.fillText(String(c), CW / 2, CH * 0.42);
+    ctx.font = `${Math.round(U * 0.035)}px ${font}`;
+    ctx.fillStyle = "#fff";
+    ctx.fillText("Baykuşu fareyle ya da ← → ile kaydır", CW / 2, CH * 0.62);
+  }
+}
+
+/* ---------- Bitiş ---------- */
+function rankTitle(score) {
+  if (score >= 6000) return "Elit Baykuş 🦉👑";
+  if (score >= 4500) return "Siber Baykuş 🦉";
+  if (score >= 3000) return "Firewall Ustası 🧱";
+  if (score >= 1200) return "Junior Savunmacı 💻";
+  return "Meraklı Çaylak 🐣 (her usta bir gün çaylaktı!)";
+}
+let endLockUntil = 0;
+function endGame(survived) {
+  if (G.phase === "over") return;
+  G.phase = "over";
+  const bonus = survived ? G.hp * 10 : 0;
+  const final = G.score + bonus;
+  G.score = final;
+  if (survived) { banner("SALDIRI PÜSKÜRTÜLDÜ! 🛡️", `Sunucu ayakta: +${bonus} bonus`, 2400); sfx.power(); }
+  else { banner("SİSTEM ÇÖKTÜ 💀", "Ama her hacker bir gün çökertilmiştir...", 2400); sfx.sad(); G.shake = 0.8; }
+  updateHud();
+  const stats = { survived, kills: G.kills, leaks: G.leaks, phish: G.phishCaught, saved: G.mascotSaved, shot: G.mascotShot, t: Math.min(DURATION, Math.floor(G.t)) };
+  G.endTimer = setTimeout(() => showEnd(final, stats), 2600);
+}
+function showEnd(score, s) {
+  stopGame();
+  const { rank, entry } = saveScore(nickname, score);
+  show("end");
+  $("endHead").textContent = s.survived ? "[oturum kapandı] saldırı püskürtüldü:" : `[oturum kapandı] sunucu ${s.t}. saniyede düştü:`;
+  $("endScore").textContent = score;
+  const bits = [`🛡️ ${s.kills} tehdit engellendi`];
+  if (s.phish) bits.push(`🎣 ${s.phish} kez oltalandın`);
+  if (s.saved) bits.push(`🪳 maskot kurtarıldı`);
+  if (s.shot) bits.push(`😢 maskot vuruldu`);
+  if (rank <= 5) bits.push(`🏆 ${rank}. sıradasın!`);
+  $("endStats").textContent = bits.join(" · ");
+  $("endTitle").textContent = rankTitle(score);
+  renderBoard($("endBoard"), entry);
+  endLockUntil = performance.now() + 3000;
+  let left = END_MS / 1000;
+  $("endCount").textContent = `${left} sn sonra yeni oyuncu ekranı`;
+  clearInterval(endCountTimer);
+  endCountTimer = setInterval(() => { left--; $("endCount").textContent = `${left} sn sonra yeni oyuncu ekranı`; }, 1000);
+  clearTimeout(endTimer);
+  endTimer = setTimeout(goBoot, END_MS);
+}
+
+/* ================= Girdi ================= */
+function begin() {
+  if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+    document.documentElement.requestFullscreen().catch(() => {});
+  }
+  goName();
+}
+document.addEventListener("keydown", (e) => {
+  if (e.ctrlKey && e.shiftKey && e.code === "KeyX") { // görevli: skor tablosunu sıfırla
+    if (confirm("Skor tablosu silinsin mi?")) { localStorage.removeItem(STORE_KEY); goBoot(); }
+    return;
+  }
+  if (["Meta", "Control", "Alt", "Shift", "Tab"].includes(e.key) || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key === "F11" || e.key === "F5") return;
+  resetIdle();
+  if (e.code === "KeyM" && screen !== "name") {
+    muted = !muted; $("soundHint").textContent = `[M] ses: ${muted ? "kapalı" : "açık"}`; return;
+  }
+  switch (screen) {
+    case "boot":
+      e.preventDefault();
+      if (e.key === "Escape") goMenu(); else begin();
+      break;
+    case "name":
+      if (e.key === "Enter") {
+        e.preventDefault();
+        nickname = cleanNick($("nick").value) || "baykus_" + Math.floor(100 + Math.random() * 900);
+        $("nick").blur(); show("rules");
+      } else if (e.key === "Escape") goBoot();
+      break;
+    case "rules":
+      if (e.key === "Enter") { e.preventDefault(); startGame(); }
+      else if (e.key === "Escape") goBoot();
+      break;
+    case "game":
+      if (e.key === "ArrowLeft" || e.code === "KeyA") { keys.left = true; e.preventDefault(); }
+      else if (e.key === "ArrowRight" || e.code === "KeyD") { keys.right = true; e.preventDefault(); }
+      else if (e.key === " " || e.key === "ArrowUp" || e.code === "KeyW") { e.preventDefault(); useBomb(); }
+      break;
+    case "end":
+      if ((e.key === "Enter" || e.key === " ") && performance.now() > endLockUntil) { e.preventDefault(); goBoot(); }
+      break;
+  }
+});
+document.addEventListener("keyup", (e) => {
+  if (e.key === "ArrowLeft" || e.code === "KeyA") keys.left = false;
+  if (e.key === "ArrowRight" || e.code === "KeyD") keys.right = false;
+});
+window.addEventListener("blur", () => { keys.left = keys.right = false; });
+cv.addEventListener("mousemove", (e) => {
+  if (!G) return;
+  const r = cv.getBoundingClientRect();
+  G.p.tx = e.clientX - r.left;
+});
+cv.addEventListener("mousedown", (e) => { e.preventDefault(); useBomb(); });
+$("boot").addEventListener("click", begin);
+$("rules").addEventListener("click", () => startGame());
+$("end").addEventListener("click", () => { if (performance.now() > endLockUntil) goBoot(); });
+document.addEventListener("mousemove", resetIdle);
+document.addEventListener("contextmenu", (e) => e.preventDefault());
+document.addEventListener("dragstart", (e) => e.preventDefault());
+let leaving = false;
+window.addEventListener("beforeunload", (e) => { if (leaving) return; e.preventDefault(); e.returnValue = ""; });
+function goMenu() { leaving = true; location.href = "index.html"; }
+$("menuBtn").addEventListener("click", (e) => { e.stopPropagation(); goMenu(); });
+
+goBoot();
+</script>
+</body>
+</html>
