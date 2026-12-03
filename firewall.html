@@ -121,6 +121,8 @@
   #end .cta { font-size: clamp(26px, 3.6vw, 52px); color: var(--yellow); font-weight: 700; margin: 10px 0; }
   .menu-btn { background: none; border: 0; color: var(--dim); font: inherit; cursor: pointer; padding: 0; }
   .menu-btn:hover { color: var(--yellow); }
+  .quit { margin-left: 18px; }
+  .quit.armed { color: var(--red); }
 </style>
 </head>
 <body>
@@ -130,6 +132,7 @@
     <span class="dots"><span></span><span></span><span></span></span>
     <span>pausiber@stant:~$ ./baykus_firewall</span>
     <span class="right" id="soundHint">[M] ses: açık</span>
+    <button id="quitBtn" class="menu-btn quit" hidden>⏏ menü [ESC]</button>
   </div>
 
   <!-- 1. Açılış / Yeni oyuncu -->
@@ -318,6 +321,7 @@ let screen = "boot";
 let idleTimer = null, endTimer = null, endCountTimer = null;
 function show(id) {
   screen = id;
+  $("quitBtn").hidden = id === "boot"; // açılış ekranında zaten "oyun menüsü" butonu var
   document.querySelectorAll(".screen").forEach((s) => s.classList.toggle("active", s.id === id));
   resetIdle();
 }
@@ -551,7 +555,9 @@ function update(dt) {
   // Ateş
   const p = G.p;
   G.fireCd -= dt;
-  if (G.fireCd <= 0) {
+  // Maskot tam üstündeyse ateş kesilir: "vurma, yakala" kuralı otomatik ateşle de oynanabilsin
+  const mascotAbove = G.items.some((it) => it.type === "mascot" && !it.dead && it.y < p.y && Math.abs(it.x - p.x) < it.r + U * 0.02);
+  if (G.fireCd <= 0 && !mascotAbove) {
     G.fireCd = G.t < G.rapidUntil ? 0.075 : 0.17;
     const vy = -U * 1.15, y = p.y - p.r * 0.9;
     G.bullets.push({ x: p.x, y, vx: 0, vy });
@@ -865,10 +871,13 @@ document.addEventListener("keydown", (e) => {
   }
   if (["Meta", "Control", "Alt", "Shift", "Tab"].includes(e.key) || e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.key === "F11" || e.key === "F5") return;
+  if (e.repeat) return; // basılı tutulan tuş ekranları (ad, kurallar) atlatmasın
   resetIdle();
   if (e.code === "KeyM" && screen !== "name") {
     muted = !muted; $("soundHint").textContent = `[M] ses: ${muted ? "kapalı" : "açık"}`; return;
   }
+  if (e.key === "Escape" && (screen === "game" || screen === "levelup")) { e.preventDefault(); askQuit(); return; }
+  if (e.key === "Escape" && screen === "end") { goMenu(); return; }
   switch (screen) {
     case "boot":
       e.preventDefault();
@@ -907,6 +916,7 @@ cv.addEventListener("mousemove", (e) => {
 });
 cv.addEventListener("mousedown", (e) => { e.preventDefault(); useBomb(); });
 $("boot").addEventListener("click", begin);
+$("name").addEventListener("click", () => $("nick").focus()); // boşluğa tıklayınca ad kutusu odağı kaybetmesin
 $("rules").addEventListener("click", () => startGame());
 $("end").addEventListener("click", () => { if (performance.now() > endLockUntil) goBoot(); });
 document.addEventListener("mousemove", resetIdle);
@@ -915,6 +925,21 @@ document.addEventListener("dragstart", (e) => e.preventDefault());
 let leaving = false;
 window.addEventListener("beforeunload", (e) => { if (leaving) return; e.preventDefault(); e.returnValue = ""; });
 function goMenu() { leaving = true; location.href = "index.html"; }
+// Oyun ortasında menüye dönüş: yanlışlıkla çıkılmasın diye 3 sn içinde ikinci basış gerekir
+const QUIT_TXT = "⏏ menü [ESC]";
+let quitArmedUntil = 0, quitReset = null;
+function askQuit() {
+  if (performance.now() < quitArmedUntil) return goMenu();
+  quitArmedUntil = performance.now() + 3000;
+  const b = $("quitBtn");
+  b.textContent = "Çıkmak için tekrar bas → menü"; b.classList.add("armed");
+  clearTimeout(quitReset);
+  quitReset = setTimeout(() => { quitArmedUntil = 0; b.textContent = QUIT_TXT; b.classList.remove("armed"); }, 3000);
+}
+$("quitBtn").addEventListener("click", (e) => {
+  e.stopPropagation(); e.currentTarget.blur();
+  if (screen === "game" || screen === "levelup") askQuit(); else goMenu();
+});
 $("menuBtn").addEventListener("click", (e) => { e.stopPropagation(); goMenu(); });
 
 goBoot();

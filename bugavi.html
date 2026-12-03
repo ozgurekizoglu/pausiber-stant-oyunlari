@@ -1,0 +1,820 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PaüSiber — Bug Avı</title>
+<style>
+  :root {
+    --yellow: #F5F937;
+    --yellow-dark: #D5D820;
+    --bg: #221F1F;
+    --bg2: #393636;
+    --white: #FFFFFF;
+    --dim: #8f8c6a;
+    --green: #7CFF6B;
+    --red: #FF5C5C;
+    --pink: #FF8ADB;
+    --orange: #FFB347;
+    --mono: "SF Mono", "SFMono-Regular", Menlo, Consolas, "DejaVu Sans Mono", "Liberation Mono", monospace;
+    --emoji: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; height: 100%; overflow: hidden;
+    background: var(--bg); color: var(--white);
+    font-family: var(--mono);
+    user-select: none; -webkit-user-select: none;
+    cursor: default;
+  }
+  body::after {
+    content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 50;
+    background: repeating-linear-gradient(to bottom, rgba(0,0,0,0) 0, rgba(0,0,0,0) 2px, rgba(0,0,0,.14) 3px);
+  }
+  .term {
+    position: relative; z-index: 1;
+    width: min(1280px, 96vw); height: 94vh;
+    margin: 3vh auto 0;
+    border: 2px solid var(--yellow-dark); border-radius: 12px;
+    background: rgba(34,31,31,.96);
+    box-shadow: 0 0 40px rgba(245,249,55,.15);
+    display: flex; flex-direction: column; overflow: hidden;
+  }
+  .term.shake { animation: shake .3s; }
+  @keyframes shake {
+    20% { transform: translate(-8px, 3px); } 40% { transform: translate(7px, -4px); }
+    60% { transform: translate(-5px, -2px); } 80% { transform: translate(4px, 3px); }
+  }
+  .titlebar {
+    display: flex; align-items: center; gap: 10px;
+    padding: 8px 16px; background: var(--bg2);
+    font-size: clamp(13px, 1.4vw, 18px); color: var(--yellow);
+  }
+  .dots span { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 6px; background: #5a5656; }
+  .dots span:first-child { background: var(--yellow); }
+  .titlebar .right { margin-left: auto; color: var(--dim); }
+  .screen { display: none; flex: 1; padding: clamp(16px, 3vw, 40px); flex-direction: column; min-height: 0; position: relative; }
+  .screen.active { display: flex; }
+  .y { color: var(--yellow); }
+  .dim { color: var(--dim); }
+  .ok { color: var(--green); }
+  .bad { color: var(--red); }
+  .big { font-size: clamp(28px, 4.2vw, 60px); font-weight: 700; line-height: 1.1; }
+  .mid { font-size: clamp(18px, 2.1vw, 29px); line-height: 1.35; }
+  .small { font-size: clamp(14px, 1.5vw, 20px); line-height: 1.4; }
+  .cursor::after { content: "█"; animation: blink 1s steps(1) infinite; color: var(--yellow); margin-left: 4px; }
+  @keyframes blink { 50% { opacity: 0; } }
+  .blink { animation: blink 1.2s steps(1) infinite; }
+  .center { align-items: center; justify-content: center; text-align: center; }
+  kbd {
+    font-family: var(--mono); background: var(--yellow); color: var(--bg);
+    padding: 1px 8px; border-radius: 4px; font-weight: 700;
+  }
+  .emo { font-family: var(--emoji); }
+
+  /* Açılış */
+  #boot .hero { font-size: clamp(70px, 13vh, 140px); line-height: 1; animation: bob 1.6s ease-in-out infinite; }
+  @keyframes bob { 50% { transform: translateY(-12px) rotate(-6deg); } }
+  #boot .threats { font-size: clamp(24px, 3.2vw, 42px); letter-spacing: .3em; margin: 10px 0 6px; }
+  .board { margin-top: 18px; text-align: left; min-width: min(520px, 80vw); }
+  .board h3 { margin: 0 0 6px; color: var(--yellow); font-size: clamp(15px, 1.6vw, 22px); }
+  .board ol { margin: 0; padding-left: 0; list-style: none; }
+  .board li { display: flex; justify-content: space-between; gap: 24px; padding: 2px 0; font-size: clamp(14px, 1.5vw, 20px); }
+  .board li.me { color: var(--bg); background: var(--yellow); padding: 2px 6px; }
+  .board .empty { color: var(--dim); }
+
+  /* Takma ad */
+  #name .prompt { display: flex; align-items: baseline; gap: 12px; margin-top: 24px; }
+  #nick {
+    flex: 1; background: transparent; border: none; border-bottom: 2px solid var(--yellow);
+    color: var(--yellow); font-family: var(--mono); font-size: clamp(24px, 3.4vw, 46px);
+    outline: none; caret-color: var(--yellow); padding: 4px 0;
+  }
+
+  /* Kurallar */
+  #rules ul { list-style: none; padding: 0; margin: 14px 0; }
+  #rules li { margin: 8px 0; }
+  #rules li::before { content: "› "; color: var(--yellow); }
+  .footer { margin-top: auto; display: flex; justify-content: space-between; color: var(--dim); font-size: clamp(12px, 1.3vw, 17px); padding-top: 10px; }
+
+  /* Oyun */
+  #game { padding: 0; }
+  .hud {
+    display: flex; gap: clamp(12px, 2vw, 28px); align-items: center; flex-wrap: wrap;
+    padding: 8px 16px; font-size: clamp(14px, 1.6vw, 22px);
+    border-bottom: 1px solid var(--bg2);
+  }
+  .hud .lvl { background: var(--yellow); color: var(--bg); padding: 2px 10px; font-weight: 700; }
+  .hud .lvl.frenzy { background: var(--red); color: #fff; animation: blink .5s steps(1) infinite; }
+  .hud .grow { flex: 1; }
+  .tbar { width: clamp(90px, 14vw, 220px); height: 14px; background: var(--bg2); border-radius: 4px; overflow: hidden; display: inline-block; vertical-align: middle; }
+  .tbar div { height: 100%; width: 100%; background: var(--yellow); }
+  .arena {
+    flex: 1; min-height: 0; position: relative;
+    display: flex; align-items: center; justify-content: center;
+    padding: clamp(10px, 2vh, 24px);
+    background-image: linear-gradient(rgba(245,249,55,.04) 1px, transparent 1px), linear-gradient(90deg, rgba(245,249,55,.04) 1px, transparent 1px);
+    background-size: 48px 48px;
+  }
+  .arena.frenzy { box-shadow: inset 0 0 80px rgba(255,92,92,.35); }
+  .grid {
+    display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr);
+    gap: clamp(10px, 1.8vh, 22px);
+    height: 100%; aspect-ratio: 1.35; max-width: 100%;
+  }
+  .hole {
+    position: relative; overflow: hidden; cursor: crosshair;
+    border: 2px solid #5a5656; border-radius: 10px; background: #161414;
+    display: flex; flex-direction: column;
+    container-type: size;
+    transition: border-color .1s;
+  }
+  .hole .bar {
+    flex: none; display: flex; justify-content: space-between; align-items: center;
+    padding: 2px 8px; background: var(--bg2); color: var(--dim);
+    font-size: clamp(11px, 1.2vw, 16px); pointer-events: none;
+  }
+  .hole .bar .k { color: var(--bg); background: var(--yellow-dark); border-radius: 3px; padding: 0 6px; font-weight: 700; }
+  .hole.press { border-color: var(--yellow); }
+  .hole.press .bar .k { background: #fff; }
+  .hole .pit { position: relative; flex: 1; pointer-events: none; }
+  .hole .pit::after { /* çukurun ağzı */
+    content: ""; position: absolute; left: 12%; right: 12%; bottom: 6%; height: 14%;
+    background: radial-gradient(ellipse at center, #000 0%, #000 55%, rgba(0,0,0,0) 72%);
+  }
+  .mob {
+    position: absolute; left: 0; right: 0; bottom: 8%; text-align: center; z-index: 1;
+    font-family: var(--emoji); font-size: 52cqh; line-height: 1;
+    transform: translateY(120%); transition: transform .11s ease-out;
+  }
+  .mob .lab {
+    display: block; font-family: var(--mono); font-weight: 700;
+    font-size: max(11px, 9cqh); margin-bottom: 2cqh; letter-spacing: .04em;
+  }
+  .hole.up .mob { transform: translateY(0); }
+  .hole.hit .mob { transform: translateY(0) scale(1.25, .45); transition: transform .08s; filter: brightness(1.8); }
+  .hole.hit::before {
+    content: "💥"; position: absolute; inset: 0; z-index: 2; pointer-events: none;
+    display: flex; align-items: center; justify-content: center;
+    font-family: var(--emoji); font-size: 60cqh; animation: boom .3s forwards;
+  }
+  @keyframes boom { from { transform: scale(.4); opacity: 1; } to { transform: scale(1.3); opacity: 0; } }
+  .hole.good { border-color: var(--green); box-shadow: 0 0 22px rgba(124,255,107,.35); }
+  .hole.ouch { border-color: var(--red); background: #3a1515; }
+  .hole.gold { border-color: var(--orange); box-shadow: 0 0 26px rgba(255,179,71,.5); }
+  .hole.friend { border-color: #6fb6ff; }
+
+  .float {
+    position: absolute; z-index: 5; pointer-events: none; transform: translate(-50%, -50%);
+    font-weight: 700; white-space: nowrap; text-shadow: 2px 2px 0 #000;
+    font-size: clamp(16px, 2vw, 28px);
+    animation: rise .95s ease-out forwards;
+  }
+  @keyframes rise { 0% { opacity: 1; margin-top: 0; } 70% { opacity: 1; } 100% { opacity: 0; margin-top: -70px; } }
+  .count {
+    position: absolute; inset: 0; z-index: 6; display: none; pointer-events: none;
+    flex-direction: column; align-items: center; justify-content: center; text-align: center;
+    background: rgba(34,31,31,.72);
+  }
+  .count.show { display: flex; }
+  .count .n { font-size: clamp(90px, 18vh, 200px); font-weight: 700; color: var(--yellow); line-height: 1; }
+  .banner {
+    position: absolute; left: 50%; top: 8px; transform: translateX(-50%); z-index: 7;
+    text-align: center; pointer-events: none; opacity: 0; transition: opacity .25s;
+    width: auto; max-width: 92%; background: rgba(34,31,31,.92); border: 2px solid var(--yellow-dark); border-radius: 10px;
+    padding: 8px 22px;
+  }
+  .banner.show { opacity: 1; }
+  .banner .t { font-size: clamp(22px, 3vw, 42px); font-weight: 700; color: var(--yellow); }
+  .banner .s { font-size: clamp(14px, 1.6vw, 22px); margin-top: 4px; }
+
+  /* Bitiş */
+  #end .wrap { display: flex; gap: clamp(20px, 4vw, 60px); align-items: center; justify-content: center; flex: 1; min-height: 0; }
+  #end .wrap > div:first-child { flex: 1; min-width: 0; max-width: 680px; }
+  #end .board { min-width: 0; }
+  #end .qr { flex: none; background: #fff; padding: 14px; border-radius: 10px; text-align: center; color: var(--bg); }
+  #end .qr img { width: clamp(170px, 26vh, 290px); display: block; }
+  #end .qr div { font-weight: 700; margin-top: 6px; font-size: clamp(14px, 1.6vw, 20px); }
+  #end .cta { font-size: clamp(26px, 3.6vw, 52px); color: var(--yellow); font-weight: 700; margin: 10px 0; }
+  .menu-btn { background: none; border: 0; color: var(--dim); font: inherit; cursor: pointer; padding: 0; }
+  .menu-btn:hover { color: var(--yellow); }
+  .quit { margin-left: 18px; }
+  .quit.armed { color: var(--red); }
+</style>
+</head>
+<body>
+
+<div class="term" id="term">
+  <div class="titlebar">
+    <span class="dots"><span></span><span></span><span></span></span>
+    <span>pausiber@stant:~$ ./bug_avi</span>
+    <span class="right" id="soundHint">[M] ses: açık</span>
+    <button id="quitBtn" class="menu-btn quit" hidden>⏏ menü [ESC]</button>
+  </div>
+
+  <!-- 1. Açılış / Yeni oyuncu -->
+  <section class="screen center active" id="boot">
+    <div class="hero emo">🔨🐛</div>
+    <div class="big y" style="margin-top:14px">BUG AVI</div>
+    <div class="threats emo">🐛🦠🕵️🎁🐞</div>
+    <div class="mid">Kod böcek doldu! 60 saniyede kaç tanesini ezebilirsin?</div>
+    <div class="mid blink" style="margin-top:18px">▶ YENİ OYUNCU — başlamak için <kbd>ENTER</kbd> ya da tıkla</div>
+    <div class="board" id="bootBoard"></div>
+    <div class="footer" style="width:100%"><button id="menuBtn" class="menu-btn"><kbd>ESC</kbd> oyun menüsü</button><span></span></div>
+  </section>
+
+  <!-- 2. Takma ad -->
+  <section class="screen" id="name">
+    <div class="small dim">[sistem] yeni bağlantı algılandı...</div>
+    <div class="big y" style="margin-top:20px">Takma adın ne?</div>
+    <div class="mid dim" style="margin-top:8px">Sadece skor tablosu için. Gerçek adını yazmak zorunda değilsin 😉</div>
+    <div class="prompt">
+      <span class="mid y">login:</span>
+      <input id="nick" maxlength="14" autocomplete="off" spellcheck="false" placeholder="debugger_42">
+    </div>
+    <div class="small dim" style="margin-top:20px">Boş bırakırsan sana rastgele bir ad veririz. <kbd>ENTER</kbd> ile devam.</div>
+    <div class="footer"><span><kbd>ESC</kbd> geri</span><span></span></div>
+  </section>
+
+  <!-- 3. Kurallar -->
+  <section class="screen" id="rules">
+    <div class="big y">Görev: Bug'ları ez! 🔨</div>
+    <ul class="mid">
+      <li>Sunucunun 9 portundan bir şeyler çıkacak. <span class="y">Tıkla</span> ya da tuşuna bas:
+        <kbd>Q</kbd><kbd>W</kbd><kbd>E</kbd> · <kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> · <kbd>Z</kbd><kbd>X</kbd><kbd>C</kbd></li>
+      <li><span class="emo">🐛 🦠 🎁</span> Ez! <span class="emo">🕵️</span> Hacker iki vuruş ister. <span class="emo">🐞</span> Altın bug çok puan!</li>
+      <li><span class="emo">🦉 🪳</span> Ekip arkadaşın ve maskotumuz: <span class="bad">sakın vurma!</span></li>
+      <li><span class="emo">☕</span> 2x puan · <span class="emo">💛</span> +3 saniye. Bunlara da vur.</li>
+      <li>Üst üste isabet çarpanı büyütür. Iskalarsan sıfırlanır.</li>
+    </ul>
+    <div class="mid">Hazırsan <kbd>ENTER</kbd>'a bas<span class="cursor"></span></div>
+    <div class="footer"><span>Son 10 saniye: puanlar 2 katı! 🔥</span><span></span></div>
+  </section>
+
+  <!-- 4. Oyun -->
+  <section class="screen" id="game">
+    <div class="hud">
+      <span class="lvl" id="hLvl">HAZIRLAN</span>
+      <span>⏱ <span class="y" id="hTime">60</span> <span class="tbar"><div id="hBar"></div></span></span>
+      <span class="grow"></span>
+      <span id="hPow" class="emo"></span>
+      <span>x<span class="y" id="hMult">1</span></span>
+      <span>skor <span class="y" id="hScore">0</span></span>
+    </div>
+    <div class="arena" id="arena">
+      <div class="grid" id="grid"></div>
+      <div class="count" id="count"><div class="n" id="countN">3</div><div class="mid" style="margin-top:12px">Tıkla ya da <kbd>Q</kbd>…<kbd>C</kbd> tuşlarına bas</div></div>
+      <div class="banner" id="banner"><div class="t" id="bT"></div><div class="s" id="bS"></div></div>
+    </div>
+  </section>
+
+  <!-- 5. Bitiş -->
+  <section class="screen" id="end">
+    <div class="wrap">
+      <div>
+        <div class="small dim">[oturum kapandı] debug raporu:</div>
+        <div class="big" style="margin-top:8px">Skorun: <span class="y" id="endScore">0</span></div>
+        <div class="small" style="margin-top:6px" id="endStats"></div>
+        <div class="mid" style="margin-top:6px">Unvan: <span class="y" id="endTitle"></span></div>
+        <div class="cta">Sen de aramıza katıl! 💛</div>
+        <div class="small">Ön bilgi şartı yok, tüm bölüm ve sınıflar davetli.<br>Öğreniyoruz, üretiyoruz, paylaşıyoruz. 🚀</div>
+        <div class="board" id="endBoard"></div>
+      </div>
+      <div class="qr">
+        <img src="assets/instagram-qr.png" alt="Instagram @pausiber QR kodu">
+        <div>📷 QR'ı okut → @pausiber</div>
+      </div>
+    </div>
+    <div class="footer"><span id="endCount"></span><span><kbd>ENTER</kbd> yeni oyuncu</span></div>
+  </section>
+</div>
+
+<script>
+"use strict";
+/* ================= Ayarlar ================= */
+const DURATION = 60;          // saniye (💛 ile uzayabilir)
+const FRENZY_SEC = 10;        // son kaç saniye 2x puan
+const IDLE_MS = 45000;        // menü ekranlarında boşta kalma
+const END_MS = 30000;         // bitiş ekranından otomatik dönüş
+const MENU_IDLE_MS = 90000;   // açılış ekranında boşta kalınca oyun menüsüne dön
+const STORE_KEY = "pausiber_bugavi_scores_v1";
+
+// 9 delik = 9 port. Hepsi gerçek, yaygın port numaraları.
+const HOLES = [
+  { k: "Q", codes: ["KeyQ", "Numpad7"], port: ":21 FTP" },
+  { k: "W", codes: ["KeyW", "Numpad8"], port: ":22 SSH" },
+  { k: "E", codes: ["KeyE", "Numpad9"], port: ":25 SMTP" },
+  { k: "A", codes: ["KeyA", "Numpad4"], port: ":53 DNS" },
+  { k: "S", codes: ["KeyS", "Numpad5"], port: ":80 HTTP" },
+  { k: "D", codes: ["KeyD", "Numpad6"], port: ":443 HTTPS" },
+  { k: "Z", codes: ["KeyZ", "Numpad1"], port: ":3306 MySQL" },
+  { k: "X", codes: ["KeyX", "Numpad2"], port: ":3389 RDP" },
+  { k: "C", codes: ["KeyC", "Numpad3"], port: ":8080 HTTP" },
+];
+// kind: bad = vur, friend = vurma, item = vur ve al
+const MOB = {
+  bug:    { e: "🐛", kind: "bad", pts: 10, life: 1.0 },
+  virus:  { e: "🦠", kind: "bad", pts: 15, life: 0.8 },
+  phish:  { e: "🎁", kind: "bad", pts: 30, life: 1.0, label: "BEDAVA!", color: "#FF8ADB" },
+  hacker: { e: "🕵️", kind: "bad", pts: 50, life: 1.5, hp: 2, label: "HACKER", color: "#FFB347" },
+  gold:   { e: "🐞", kind: "bad", pts: 150, life: 0.75, label: "ALTIN BUG", color: "#FFB347" },
+  owl:    { e: "🦉", kind: "friend", pen: 60, life: 1.3, label: "EKİPTEN", color: "#6fb6ff" },
+  mascot: { e: "🪳", kind: "friend", pen: 120, life: 1.6, label: "MASKOT 💛", color: "#F5F937", spare: 60 },
+  coffee: { e: "☕", kind: "item", life: 1.1, label: "KAHVE", color: "#7CFF6B" },
+  heart:  { e: "💛", kind: "item", life: 1.1, label: "+3 SN", color: "#7CFF6B" },
+};
+// Seviyeler: geçen süreye göre zorluk artar
+const LEVELS = [
+  { at: 0,  name: "SEVİYE 1", info: "Bug: yazılımdaki hata. Ezmek = düzeltmek (debug) 🐛",
+    every: 0.8, lifeMul: 1.25, max: 2, types: { bug: .75, virus: .25 } },
+  { at: 15, name: "SEVİYE 2", info: "🦉 Ekip arkadaşların da çıkıyor. Onlara vurma!",
+    every: 0.6, lifeMul: 1.0, max: 3, types: { bug: .42, virus: .25, owl: .18, phish: .15 } },
+  { at: 32, name: "SEVİYE 3", info: "🕵️ Hacker sızıyor! İki kez vurman lazım.",
+    every: 0.48, lifeMul: 0.88, max: 4, types: { bug: .3, virus: .25, hacker: .15, owl: .18, phish: .12 } },
+];
+const FRENZY = { name: "🔥 BUG FIRTINASI", every: 0.34, lifeMul: 0.8, max: 5, types: { bug: .38, virus: .3, hacker: .1, owl: .14, phish: .08 } };
+const SPECIALS = [ // [saniye, tür] — sabit sürprizler
+  [9, "coffee"], [13, "gold"], [22, "heart"], [26, "mascot"], [29, "gold"],
+  [36, "coffee"], [41, "heart"], [44, "gold"], [47, "mascot"], [53, "gold"],
+];
+const COMMITS = [
+  "fix: bug ezildi ✅", "git commit -m \"artık çalışıyor\"", "testler geçti ✅", "hotfix yayında 🚀",
+  "bende çalışıyordu ama 💻", "segfault? hangi segfault", "PR onaylandı 👍", "kahve + debug = ☕🐛",
+];
+const FRIEND_HIT = ["Ekip arkadaşına vurdun! 😵", "Ayy, o bizden! 🦉", "Pair programming böyle olmaz 😅"];
+
+/* ================= Yardımcılar ================= */
+const $ = (id) => document.getElementById(id);
+const rand = (a, b) => a + Math.random() * (b - a);
+const pick = (a) => a[Math.floor(Math.random() * a.length)];
+const esc = (s) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+function wpick(obj) {
+  let r = Math.random() * Object.values(obj).reduce((a, b) => a + b, 0);
+  for (const k in obj) { r -= obj[k]; if (r <= 0) return k; }
+  return Object.keys(obj)[0];
+}
+
+/* ================= Ses (WebAudio, dosya yok) ================= */
+let muted = false, actx = null;
+function beep(freq, dur = 0.12, type = "square", vol = 0.05, delay = 0, slide = 0) {
+  if (muted) return;
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    const o = actx.createOscillator(), g = actx.createGain(), t = actx.currentTime + delay;
+    o.type = type; o.frequency.setValueAtTime(freq, t);
+    if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, freq + slide), t + dur);
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g).connect(actx.destination); o.start(t); o.stop(t + dur);
+  } catch (_) {}
+}
+const sfx = {
+  key: () => beep(900, 0.03, "square", 0.02),
+  smash: (m) => { beep(220 + Math.min(m, 5) * 60, 0.08, "square", 0.05, 0, -180); beep(90, 0.1, "sawtooth", 0.04); },
+  tink: () => beep(700, 0.05, "triangle", 0.04),
+  miss: () => beep(120, 0.07, "triangle", 0.04),
+  ouch: () => [400, 300, 200].forEach((f, i) => beep(f, 0.14, "sawtooth", 0.06, i * 0.1)),
+  gold: () => [784, 988, 1175, 1568].forEach((f, i) => beep(f, 0.08, "square", 0.045, i * 0.05)),
+  power: () => [523, 659, 784, 1047].forEach((f, i) => beep(f, 0.09, "square", 0.045, i * 0.06)),
+  escape: () => beep(260, 0.12, "triangle", 0.03, 0, 200),
+  level: () => [440, 550, 660, 880].forEach((f, i) => beep(f, 0.1, "square", 0.05, i * 0.09)),
+  count: (hi) => beep(hi ? 1046 : 523, hi ? 0.35 : 0.15, "square", 0.05),
+  tick: () => beep(1400, 0.03, "square", 0.025),
+  end: () => [659, 523, 392, 523, 784].forEach((f, i) => beep(f, 0.14, "square", 0.05, i * 0.12)),
+};
+
+/* ================= Skor tablosu (takma ad + skor, localStorage) ================= */
+function loadScores() {
+  try {
+    const s = JSON.parse(localStorage.getItem(STORE_KEY));
+    if (!Array.isArray(s)) return [];
+    return s.filter((x) => x && typeof x === "object")
+      .map((x) => ({ name: cleanNick(String(x.name ?? "")) || "?", score: Math.max(0, Math.floor(Number(x.score) || 0)), t: Number(x.t) || 0 }));
+  } catch (_) { return []; }
+}
+function saveScore(name, score) {
+  const list = loadScores();
+  const entry = { name, score, t: Date.now() };
+  list.push(entry);
+  list.sort((a, b) => b.score - a.score || a.t - b.t);
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(list.slice(0, 20))); } catch (_) {}
+  return { rank: list.indexOf(entry) + 1, entry };
+}
+function renderBoard(el, highlight) {
+  const list = loadScores().slice(0, 5);
+  let html = "<h3>🏆 GÜNÜN EN İYİ BUG AVCILARI</h3>";
+  if (!list.length) html += '<div class="empty small">Henüz skor yok. İlk sen ol!</div>';
+  else html += "<ol>" + list.map((s, i) =>
+    `<li class="${highlight && s.t === highlight.t ? "me" : ""}"><span>${i + 1}. ${esc(s.name)}</span><span>${s.score}</span></li>`).join("") + "</ol>";
+  el.innerHTML = html;
+}
+
+/* ================= Ekran yönetimi ================= */
+let screen = "boot";
+let idleTimer = null, endTimer = null, endCountTimer = null;
+function show(id) {
+  screen = id;
+  $("quitBtn").hidden = id === "boot"; // açılış ekranında zaten "oyun menüsü" butonu var
+  document.querySelectorAll(".screen").forEach((s) => s.classList.toggle("active", s.id === id));
+  resetIdle();
+}
+function resetIdle() {
+  clearTimeout(idleTimer);
+  if (screen === "name" || screen === "rules") idleTimer = setTimeout(goBoot, IDLE_MS);
+  else if (screen === "boot") idleTimer = setTimeout(goMenu, MENU_IDLE_MS);
+}
+function goBoot() {
+  stopGame();
+  clearTimeout(endTimer); clearInterval(endCountTimer);
+  show("boot");
+  renderBoard($("bootBoard"));
+}
+
+/* ================= Takma ad ================= */
+let nickname = "";
+function goName() { show("name"); const inp = $("nick"); inp.value = ""; inp.focus(); }
+function cleanNick(s) {
+  return s.replace(/[^0-9A-Za-zÇĞİÖŞÜçğıöşü_\-. ]/g, "").replace(/\s+/g, " ").trim().slice(0, 14);
+}
+$("nick").addEventListener("input", (e) => {
+  const c = cleanNick(e.target.value.replace(/^\s+/, ""));
+  if (c !== e.target.value.trim()) e.target.value = c;
+  sfx.key(); resetIdle();
+});
+
+/* ================= Delikler (DOM) ================= */
+const grid = $("grid"), arena = $("arena");
+const holeEls = HOLES.map((h, i) => {
+  const el = document.createElement("div");
+  el.className = "hole";
+  el.innerHTML = `<div class="bar"><span>${h.port}</span><span class="k">${h.k}</span></div>
+    <div class="pit"><div class="mob"><span class="lab"></span><span class="e"></span></div></div>`;
+  el.addEventListener("pointerdown", (e) => { e.preventDefault(); whack(i); });
+  grid.appendChild(el);
+  return el;
+});
+const keyToHole = new Map();
+HOLES.forEach((h, i) => h.codes.forEach((c) => keyToHole.set(c, i)));
+
+function setHoleMob(i, m) {
+  const el = holeEls[i];
+  el.classList.remove("up", "hit", "good", "ouch", "gold", "friend");
+  const lab = el.querySelector(".lab");
+  if (m) {
+    el.querySelector(".e").textContent = m.d.e;
+    lab.textContent = m.d.label || " ";
+    lab.style.color = m.d.color || "transparent";
+    void el.offsetWidth; // geçişi yeniden başlat
+    el.classList.add("up");
+    if (m.type === "gold") el.classList.add("gold");
+    if (m.d.kind === "friend") el.classList.add("friend");
+  }
+}
+function flashHole(i, cls, ms = 260) {
+  const el = holeEls[i];
+  el.classList.add(cls);
+  setTimeout(() => el.classList.remove(cls), ms);
+}
+function floatAt(i, text, color = "#F5F937") {
+  if (!G) return;
+  const hr = holeEls[i].getBoundingClientRect(), ar = arena.getBoundingClientRect();
+  const f = document.createElement("div");
+  f.className = "float";
+  f.textContent = text;
+  f.style.color = color;
+  let x = hr.left - ar.left + hr.width / 2;
+  x = Math.min(Math.max(x, 140), ar.width - 140);
+  f.style.left = x + "px";
+  f.style.top = (hr.top - ar.top + hr.height * 0.3) + "px";
+  arena.appendChild(f);
+  setTimeout(() => f.remove(), 1000);
+}
+function shake() {
+  const t = $("term");
+  t.classList.remove("shake"); void t.offsetWidth; t.classList.add("shake");
+}
+
+/* ================= Oyun durumu ================= */
+let G = null, raf = 0, lastFrame = 0;
+function startGame() {
+  show("game");
+  G = {
+    phase: "count", cd: 3, lastCd: 4,
+    t: 0, end: DURATION, score: 0, combo: 0, mult: 1, bestCombo: 0,
+    holes: HOLES.map(() => ({ m: null, free: 0 })),
+    level: -1, frenzy: false, acc: 0, special: 0, lastTick: 99,
+    doubleUntil: 0, hits: 0, misses: 0, smashed: 0, escaped: 0, friendHits: 0, golds: 0, mascotWaves: 0,
+    bannerTimer: null, endTimer: null,
+  };
+  holeEls.forEach((_, i) => setHoleMob(i, null));
+  $("count").classList.add("show");
+  $("countN").textContent = "3";
+  hudCache = {};
+  updateHud();
+  cancelAnimationFrame(raf);
+  lastFrame = performance.now();
+  raf = requestAnimationFrame(loop);
+}
+function stopGame() {
+  cancelAnimationFrame(raf);
+  if (G) { clearTimeout(G.bannerTimer); clearTimeout(G.endTimer); }
+  $("banner").classList.remove("show");
+  $("count").classList.remove("show");
+  arena.classList.remove("frenzy");
+  arena.querySelectorAll(".float").forEach((f) => f.remove());
+  G = null;
+}
+function banner(title, sub, ms = 2200) {
+  $("bT").textContent = title; $("bS").textContent = sub || "";
+  $("banner").classList.add("show");
+  clearTimeout(G.bannerTimer);
+  G.bannerTimer = setTimeout(() => $("banner").classList.remove("show"), ms);
+}
+function params() { return G.frenzy ? FRENZY : LEVELS[Math.max(0, G.level)]; }
+
+function spawn(type, force) {
+  const p = params();
+  const up = G.holes.filter((h) => h.m).length;
+  if (!force && up >= p.max) return false;
+  const free = G.holes.map((h, i) => (!h.m && G.t >= h.free ? i : -1)).filter((i) => i >= 0);
+  if (!free.length) return false;
+  const i = pick(free), d = MOB[type];
+  const m = { type, d, born: G.t, life: d.life * p.lifeMul, hp: d.hp || 1, state: "up" };
+  G.holes[i].m = m;
+  setHoleMob(i, m);
+  return true;
+}
+function vacate(i, delay) {
+  const h = G.holes[i];
+  h.m = null; h.free = G.t + 0.25;
+  setTimeout(() => { if (G && !G.holes[i].m) setHoleMob(i, null); }, delay);
+}
+function points(base) {
+  let mul = G.mult;
+  if (G.frenzy) mul *= 2;
+  if (G.t < G.doubleUntil) mul *= 2;
+  return base * mul;
+}
+function breakCombo() { G.combo = 0; G.mult = 1; }
+function addCombo() {
+  G.combo++; G.bestCombo = Math.max(G.bestCombo, G.combo);
+  G.mult = Math.min(5, 1 + Math.floor(G.combo / 6));
+}
+
+/* ---------- Vuruş ---------- */
+function whack(i) {
+  if (!G || G.phase !== "play") return;
+  flashHole(i, "press", 120);
+  const h = G.holes[i], m = h.m;
+  if (!m || m.state !== "up") {
+    G.misses++;
+    if (G.combo >= 6) floatAt(i, "ıska! çarpan sıfırlandı", "#8f8c6a");
+    breakCombo(); sfx.miss();
+    return;
+  }
+  const d = m.d;
+  if (d.kind === "friend") {
+    G.friendHits++;
+    G.score = Math.max(0, G.score - d.pen);
+    breakCombo();
+    flashHole(i, "ouch", 450); shake(); sfx.ouch();
+    floatAt(i, (m.type === "mascot" ? "Maskotu ezdin! 😭" : pick(FRIEND_HIT)) + " -" + d.pen, "#FF5C5C");
+    m.state = "hit"; holeEls[i].classList.add("hit");
+    vacate(i, 280);
+    return;
+  }
+  if (d.kind === "item") {
+    G.hits++;
+    if (m.type === "coffee") { G.doubleUntil = G.t + 6; floatAt(i, "☕ Kahve! 6 sn 2x puan", "#7CFF6B"); }
+    else { G.end += 3; floatAt(i, "💛 +3 saniye!", "#7CFF6B"); }
+    sfx.power(); flashHole(i, "good", 400);
+    m.state = "hit"; holeEls[i].classList.add("hit");
+    vacate(i, 260);
+    return;
+  }
+  // kötü şey
+  m.hp--;
+  if (m.hp > 0) {
+    sfx.tink();
+    floatAt(i, "bir daha! 🕵️", "#FFB347");
+    m.life += 0.5; // ikinci vuruşa şans tanı
+    holeEls[i].classList.add("hit");
+    setTimeout(() => { if (G && G.holes[i].m === m) holeEls[i].classList.remove("hit"); }, 140);
+    return;
+  }
+  G.hits++; G.smashed++;
+  addCombo();
+  const pts = points(d.pts);
+  G.score += pts;
+  m.state = "hit"; holeEls[i].classList.add("hit");
+  if (m.type === "gold") { G.golds++; sfx.gold(); shake(); floatAt(i, `ALTIN BUG! +${pts} 🐞`, "#FFB347"); }
+  else if (m.type === "phish") { sfx.smash(G.mult); floatAt(i, `Oltalama engellendi! +${pts}`, "#FF8ADB"); }
+  else if (m.type === "hacker") { sfx.smash(G.mult); shake(); floatAt(i, `Hacker atıldı! +${pts}`, "#FFB347"); }
+  else {
+    sfx.smash(G.mult);
+    floatAt(i, G.smashed % 7 === 0 ? pick(COMMITS) : "+" + pts, G.smashed % 7 === 0 ? "#7CFF6B" : "#F5F937");
+  }
+  vacate(i, 260);
+}
+
+/* ---------- Ana döngü ---------- */
+function loop(now) {
+  if (!G) return;
+  const dt = Math.min(0.05, (now - lastFrame) / 1000);
+  lastFrame = now;
+  update(dt);
+  if (G) raf = requestAnimationFrame(loop);
+}
+function update(dt) {
+  if (G.phase === "count") {
+    G.cd -= dt;
+    const c = Math.ceil(G.cd);
+    if (c !== G.lastCd) { G.lastCd = c; if (c > 0) { sfx.count(false); $("countN").textContent = String(c); } }
+    if (G.cd <= 0) { G.phase = "play"; sfx.count(true); $("count").classList.remove("show"); }
+    return;
+  }
+  if (G.phase !== "play") return;
+  G.t += dt;
+  const left = G.end - G.t;
+  if (left <= 0) return endGame();
+  // Seviye ve fırtına
+  while (G.level + 1 < LEVELS.length && G.t >= LEVELS[G.level + 1].at) {
+    G.level++;
+    const L = LEVELS[G.level];
+    banner(L.name, L.info, 2400); sfx.level();
+  }
+  if (!G.frenzy && left <= FRENZY_SEC) {
+    G.frenzy = true; arena.classList.add("frenzy");
+    banner("🔥 BUG FIRTINASI!", "Son 10 saniye: tüm puanlar 2 katı!", 1800); sfx.level();
+  }
+  if (left <= 5 && Math.ceil(left) !== G.lastTick) { G.lastTick = Math.ceil(left); sfx.tick(); }
+  // Delik zaman aşımı
+  G.holes.forEach((h, i) => {
+    const m = h.m;
+    if (!m || m.state !== "up" || G.t - m.born < m.life) return;
+    if (m.d.kind === "bad" && m.type !== "gold" && m.type !== "phish") {
+      G.escaped++;
+      if (G.combo >= 3) floatAt(i, "prod'a kaçtı! 😱", "#FF5C5C");
+      breakCombo(); sfx.escape();
+    } else if (m.type === "mascot") {
+      G.score += m.d.spare; G.mascotWaves++;
+      floatAt(i, `Maskot el salladı 👋 +${m.d.spare}`, "#F5F937");
+    }
+    holeEls[i].classList.remove("up");
+    vacate(i, 150);
+  });
+  // Sabit sürprizler
+  while (G.special < SPECIALS.length && G.t >= SPECIALS[G.special][0]) {
+    spawn(SPECIALS[G.special][1], true);
+    G.special++;
+  }
+  // Normal doğma
+  const p = params();
+  G.acc += dt / p.every;
+  while (G.acc >= 1) { G.acc -= 1; spawn(wpick(p.types)); }
+  updateHud();
+}
+
+/* ---------- HUD ---------- */
+let hudCache = {};
+function setText(id, v) { if (hudCache[id] !== v) { hudCache[id] = v; $(id).textContent = v; } }
+function updateHud() {
+  const left = Math.max(0, G.end - G.t);
+  const lvl = G.frenzy ? FRENZY.name : G.level >= 0 ? LEVELS[G.level].name : "HAZIRLAN";
+  setText("hLvl", lvl);
+  if (hudCache.fr !== G.frenzy) { hudCache.fr = G.frenzy; $("hLvl").classList.toggle("frenzy", G.frenzy); }
+  setText("hTime", String(Math.ceil(left)));
+  setText("hScore", String(G.score));
+  setText("hMult", String(G.mult * (G.frenzy ? 2 : 1) * (G.t < G.doubleUntil ? 2 : 1)));
+  setText("hPow", G.t < G.doubleUntil ? "☕ 2x" : "");
+  const pct = Math.min(100, (left / DURATION) * 100).toFixed(1);
+  if (hudCache.bar !== pct) {
+    hudCache.bar = pct;
+    const b = $("hBar");
+    b.style.width = pct + "%";
+    b.style.background = left > 20 ? "#F5F937" : left > FRENZY_SEC ? "#FFB347" : "#FF5C5C";
+  }
+}
+
+/* ---------- Bitiş ---------- */
+function rankTitle(score) {
+  if (score >= 6000) return "Efsane Bug Avcısı 🦉👑";
+  if (score >= 3500) return "Kıdemli Debugger 🔍";
+  if (score >= 2000) return "Junior Debugger 💻";
+  if (score >= 800) return "Stajyer Böcek Ezer 🐛";
+  return "Meraklı Çaylak 🐣 (her usta bir gün çaylaktı!)";
+}
+let endLockUntil = 0;
+function endGame() {
+  if (G.phase === "over") return;
+  G.phase = "over";
+  G.holes.forEach((h, i) => { if (h.m) { holeEls[i].classList.remove("up"); h.m = null; } });
+  arena.classList.remove("frenzy");
+  banner("SÜRE DOLDU! ⏱", `${G.smashed} bug ezildi`, 2400);
+  sfx.end();
+  updateHud();
+  const shots = G.hits + G.misses + G.friendHits;
+  const stats = { smashed: G.smashed, escaped: G.escaped, friends: G.friendHits, golds: G.golds,
+                  combo: G.bestCombo, acc: shots ? Math.round((G.hits / shots) * 100) : 0, waves: G.mascotWaves };
+  const final = G.score;
+  G.endTimer = setTimeout(() => showEnd(final, stats), 2400);
+}
+function showEnd(score, s) {
+  stopGame();
+  const { rank, entry } = saveScore(nickname, score);
+  show("end");
+  $("endScore").textContent = score;
+  const bits = [`🐛 ${s.smashed} bug ezildi`, `🎯 isabet %${s.acc}`, `🔗 en uzun seri ${s.combo}`];
+  if (s.golds) bits.push(`🐞 ${s.golds} altın bug`);
+  if (s.friends) bits.push(`😵 ${s.friends} kez ekibe vurdun`);
+  else bits.push("🦉 ekibe hiç vurmadın, helal!");
+  if (rank <= 5) bits.push(`🏆 ${rank}. sıradasın!`);
+  $("endStats").textContent = bits.join(" · ");
+  $("endTitle").textContent = rankTitle(score);
+  renderBoard($("endBoard"), entry);
+  endLockUntil = performance.now() + 3000;
+  let left = END_MS / 1000;
+  $("endCount").textContent = `${left} sn sonra yeni oyuncu ekranı`;
+  clearInterval(endCountTimer);
+  endCountTimer = setInterval(() => { left--; $("endCount").textContent = `${left} sn sonra yeni oyuncu ekranı`; }, 1000);
+  clearTimeout(endTimer);
+  endTimer = setTimeout(goBoot, END_MS);
+}
+
+/* ================= Girdi ================= */
+function begin() {
+  if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+    document.documentElement.requestFullscreen().catch(() => {});
+  }
+  goName();
+}
+document.addEventListener("keydown", (e) => {
+  if (e.ctrlKey && e.shiftKey && e.code === "KeyX") { // görevli: skor tablosunu sıfırla
+    if (confirm("Skor tablosu silinsin mi?")) { localStorage.removeItem(STORE_KEY); goBoot(); }
+    return;
+  }
+  if (["Meta", "Control", "Alt", "Shift", "Tab"].includes(e.key) || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key === "F11" || e.key === "F5") return;
+  if (e.repeat) return; // basılı tutulan tuş ekranları (ad, kurallar) atlatmasın
+  resetIdle();
+  if (e.code === "KeyM" && screen !== "name") {
+    muted = !muted; $("soundHint").textContent = `[M] ses: ${muted ? "kapalı" : "açık"}`; return;
+  }
+  if (e.key === "Escape" && (screen === "game" || screen === "levelup")) { e.preventDefault(); askQuit(); return; }
+  if (e.key === "Escape" && screen === "end") { goMenu(); return; }
+  switch (screen) {
+    case "boot":
+      e.preventDefault();
+      if (e.key === "Escape") goMenu(); else begin();
+      break;
+    case "name":
+      if (e.key === "Enter") {
+        e.preventDefault();
+        nickname = cleanNick($("nick").value) || "debugger_" + Math.floor(100 + Math.random() * 900);
+        $("nick").blur(); show("rules");
+      } else if (e.key === "Escape") goBoot();
+      break;
+    case "rules":
+      if (e.key === "Enter") { e.preventDefault(); startGame(); }
+      else if (e.key === "Escape") goBoot();
+      break;
+    case "game": {
+      e.preventDefault();
+      const i = keyToHole.get(e.code);
+      if (i !== undefined) whack(i);
+      break;
+    }
+    case "end":
+      if ((e.key === "Enter" || e.key === " ") && performance.now() > endLockUntil) { e.preventDefault(); goBoot(); }
+      break;
+  }
+});
+$("boot").addEventListener("click", begin);
+$("name").addEventListener("click", () => $("nick").focus()); // boşluğa tıklayınca ad kutusu odağı kaybetmesin
+$("rules").addEventListener("click", () => startGame());
+$("end").addEventListener("click", () => { if (performance.now() > endLockUntil) goBoot(); });
+document.addEventListener("mousemove", resetIdle);
+document.addEventListener("contextmenu", (e) => e.preventDefault());
+document.addEventListener("dragstart", (e) => e.preventDefault());
+let leaving = false;
+window.addEventListener("beforeunload", (e) => { if (leaving) return; e.preventDefault(); e.returnValue = ""; });
+function goMenu() { leaving = true; location.href = "index.html"; }
+// Oyun ortasında menüye dönüş: yanlışlıkla çıkılmasın diye 3 sn içinde ikinci basış gerekir
+const QUIT_TXT = "⏏ menü [ESC]";
+let quitArmedUntil = 0, quitReset = null;
+function askQuit() {
+  if (performance.now() < quitArmedUntil) return goMenu();
+  quitArmedUntil = performance.now() + 3000;
+  const b = $("quitBtn");
+  b.textContent = "Çıkmak için tekrar bas → menü"; b.classList.add("armed");
+  clearTimeout(quitReset);
+  quitReset = setTimeout(() => { quitArmedUntil = 0; b.textContent = QUIT_TXT; b.classList.remove("armed"); }, 3000);
+}
+$("quitBtn").addEventListener("click", (e) => {
+  e.stopPropagation(); e.currentTarget.blur();
+  if (screen === "game" || screen === "levelup") askQuit(); else goMenu();
+});
+$("menuBtn").addEventListener("click", (e) => { e.stopPropagation(); goMenu(); });
+goBoot();
+</script>
+</body>
+</html>

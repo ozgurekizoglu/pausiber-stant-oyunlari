@@ -1,11 +1,12 @@
 # PaüSiber Stant Oyunları 🦉
 
-PaüSiber (Pamukkale Üniversitesi Siber Güvenlik Topluluğu) tanıtım standında oynatılan iki kısa tarayıcı oyunu. Tek bir menüden ikisine de erişilir.
+PaüSiber (Pamukkale Üniversitesi Siber Güvenlik Topluluğu) tanıtım standında oynatılan üç kısa tarayıcı oyunu. Tek bir menüden hepsine erişilir.
 
 | Oyun | Süre | Ne yapıyorsun? |
 |---|---|---|
-| **Hack the Quiz** | ~2 dk | 10 soru, 3 seviye. Siber güvenlik ve yazılım soruları. |
+| **Hack the Quiz** | ~2 dk | 10 soru, 3 seviye. 70 soruluk havuzdan seçilir; art arda oynayanlara havuz bitene kadar aynı soru gelmez. |
 | **Baykuş Firewall** | 90 sn | Sunucuya gelen zararlıları engelle. |
+| **Bug Avı** | 60 sn | Portlardan çıkan bug'ları ez, ekip arkadaşlarına vurma. (`Q W E / A S D / Z X C` ya da fare) |
 
 ## Nasıl açılır?
 
@@ -21,8 +22,9 @@ Sadece denemek istiyorsan `index.html` dosyasını herhangi bir tarayıcıda aç
 
 ## Kontroller
 
-- **Menü:** `1` / `2`, ok tuşları + `ENTER` ya da fare.
+- **Menü:** `1` / `2` / `3`, ok tuşları + `ENTER` ya da fare.
 - **Oyunların açılış ekranında:** `ESC` ya da sol alttaki buton ile menüye dön.
+- **Oyun sırasında:** `ESC`'ye iki kez bas ya da sağ üstteki **⏏ menü** butonuna iki kez tıkla, oyun yarıda kalır ve menüye dönülür.
 - **`M`:** sesi aç/kapat.
 - **`Ctrl+Shift+X`:** (görevli için) o oyunun skor tablosunu sıfırlar.
 
@@ -38,6 +40,7 @@ Skor tablosu sadece takma ad ve skor tutar, yalnızca o bilgisayardaki tarayıc�
 index.html       oyun menüsü
 quiz.html        Hack the Quiz
 firewall.html    Baykuş Firewall
+bugavi.html      Bug Avı
 assets/          logo ve Instagram QR kodu
 baslat.*         Windows / Linux / macOS başlatıcıları
 ```

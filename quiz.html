@@ -67,6 +67,8 @@
   button { font-family: var(--mono); }
   .menu-btn { background: none; border: 0; color: var(--dim); font: inherit; cursor: pointer; padding: 0; }
   .menu-btn:hover { color: var(--yellow); }
+  .quit { margin-left: 18px; }
+  .quit.armed { color: var(--red); }
 
 
   /* Açılış */
@@ -149,6 +151,7 @@
     <span class="dots"><span></span><span></span><span></span></span>
     <span>pausiber@stant:~$ ./hack_the_quiz</span>
     <span class="right" id="soundHint">[M] ses: açık</span>
+    <button id="quitBtn" class="menu-btn quit" hidden>⏏ menü [ESC]</button>
   </div>
 
   <!-- 1. Açılış / Yeni oyuncu -->
@@ -259,6 +262,26 @@ const POOL = {
       i: "Sosyal mühendislik teknolojiyi değil, insanları kandırmayı hedefler." },
     { q: "Aynı şifreyi her sitede kullanmanın riski nedir?", a: ["Bir site sızarsa tüm hesapların tehlikeye girer", "Hiçbir riski yok", "Şifre unutulmaz, sadece avantaj", "İnternet yavaşlar"],
       i: "Her hesap için farklı şifre kullan. Şifre yöneticisi bu işi kolaylaştırır." },
+    { q: "Kafedeki şifresiz Wi-Fi'de hangisinden kaçınmalısın?", a: ["Banka işlemi yapmaktan", "Haber okumaktan", "Hava durumuna bakmaktan", "Müzik dinlemekten"],
+      i: "Açık ağlarda trafiğin izlenebilir. Hassas işlemleri mobil veriyle ya da güvendiğin bir ağda yap." },
+    { q: "Bir el feneri uygulaması rehberine erişim izni istiyor. Ne yaparsın?", a: ["İzin vermem, gereksiz izin şüphelidir", "Hemen izin veririm", "Tüm izinleri açarım", "Telefonu yeniden başlatırım"],
+      i: "Bir uygulama işiyle ilgisiz izin istiyorsa verilerini topluyor olabilir." },
+    { q: "Telefonda biri \"bankadan arıyorum\" deyip SMS'le gelen kodu isterse?", a: ["Asla paylaşmam", "Bankaysa paylaşırım", "Kodun yarısını söylerim", "Kodu e-postayla yollarım"],
+      i: "Gerçek kurumlar doğrulama kodunu asla senden istemez. Bu bir sosyal mühendislik taktiği." },
+    { q: "Şifre yöneticisi ne işe yarar?", a: ["Güçlü ve farklı şifreleri senin için saklar", "Şifreleri herkese gösterir", "İnterneti hızlandırır", "Şifreleri sosyal medyada paylaşır"],
+      i: "Tek bir ana şifreyi hatırlarsın, gerisini o halleder." },
+    { q: "Bilgisayarının başından kalkarken ne yapmalısın?", a: ["Ekranı kilitlemek", "Açık bırakmak", "Şifreyi not kâğıdına yazıp ekrana yapıştırmak", "Sadece monitörü kapatmak"],
+      i: "Windows'ta Win+L, macOS'ta Ctrl+Cmd+Q ile saniyesinde kilitlenir." },
+    { q: "Düzenli yedek (backup) almak seni en çok hangisine karşı korur?", a: ["Fidye yazılımı ve veri kaybına", "Oltalama e-postalarına", "Yavaş internete", "Spam aramalara"],
+      i: "Dosyaların kilitlense ya da disk bozulsa bile yedekten geri dönebilirsin." },
+    { q: "\"Tebrikler! iPhone kazandın, bilgilerini gir\" diyen bir pencere çıktı. Ne yaparsın?", a: ["Kapatırım, büyük ihtimalle dolandırıcılık", "Bilgilerimi girerim", "Kart bilgimi yazarım", "Arkadaşlarıma da yollarım"],
+      i: "Katılmadığın bir çekilişi kazanamazsın. Bu tür pencereler veri ve para avlar." },
+    { q: "Kısaltılmış linklerin (bit.ly gibi) riski nedir?", a: ["Gerçek adresi gizler", "Hiçbir riski yoktur", "Telefonu bozar", "Sadece daha yavaş açılır"],
+      i: "Nereye gittiğini göremediğin linke tıklamadan önce iki kez düşün." },
+    { q: "Sosyal medyada hangisini paylaşmak risklidir?", a: ["Uçak biniş kartının barkodunu", "Kedinin fotoğrafını", "Sevdiğin şarkıyı", "Manzara fotoğrafını"],
+      i: "Barkodda adın ve rezervasyon bilgilerin var. Başkası biletini yönetebilir." },
+    { q: "Antivirüs yazılımının temel görevi nedir?", a: ["Zararlı yazılımları tespit edip engellemek", "Şifre üretmek", "Oyunları hızlandırmak", "Reklam göstermek"],
+      i: "Faydalıdır ama tek başına yetmez: güncelleme ve dikkatli davranmak da şart." },
   ],
   pau: [ // PaüSiber hakkında (her oyunda 1 tane, seviye 1'de)
     { q: "PaüSiber'in maskotu hangi hayvan?", a: ["Baykuş 🦉", "Kartal", "Kedi", "Penguen"],
@@ -271,6 +294,20 @@ const POOL = {
       i: "2016'dan beri Pamukkale Üniversitesi'nde siber güvenlik topluluğuyuz." },
     { q: "PaüSiber'in geleneksel hackathon etkinliğinin adı ne?", a: ["Hack Haftası", "Kod Gecesi", "Siber Bayram", "Baykuş Kupası"],
       i: "Hack Haftası 2026'da \"AI Edition\" olarak yapıldı. Takımlar 1–3 kişi!" },
+    { q: "PaüSiber hangi üniversitenin topluluğu?", a: ["Pamukkale Üniversitesi", "Ege Üniversitesi", "ODTÜ", "Boğaziçi Üniversitesi"],
+      i: "Denizli'den, Pamukkale Üniversitesi'nden selamlar! 🦉" },
+    { q: "Hack Haftası 2026'nın teması neydi?", a: ["Yapay zekâ", "Oyun geliştirme", "Blokzincir", "Robotik"],
+      i: "AI Edition: 9–10 Mayıs 2026, Mühendislik Fakültesi A Blok. Mentorlar, jüri ve ödüller vardı!" },
+    { q: "PaüSiber'in eğitim dokümanları nerede herkese açık?", a: ["GitHub'da", "Gizli bir kasada", "Sadece kâğıt üzerinde", "Hiçbir yerde"],
+      i: "40'tan fazla repo github.com/PauSiber adresinde açık kaynak." },
+    { q: "PaüSiber üyeleri pair programming'i çoğunlukla nerede yapıyor?", a: ["Discord'da", "Faksla", "Telsizle", "Mektupla"],
+      i: "Discord sunucumuza sen de gel, birlikte kod yazalım!" },
+    { q: "PaüSiber Dev eğitim ortamı hangi Linux dağıtımı tabanlı?", a: ["Arch Linux", "Ubuntu", "Fedora", "Debian"],
+      i: "Eğitimlerde herkes aynı ortamla çalışsın diye özelleştirilmiş bir Arch Linux (OVA) hazırladık." },
+    { q: "Code & Career Fest'25 ne tür bir etkinlikti?", a: ["Kariyer günü", "Futbol turnuvası", "Konser", "Yemek yarışması"],
+      i: "6 Aralık 2025'te öğrencileri yazılım firmalarıyla buluşturduk." },
+    { q: "PaüSiber'in Telegram botu hangi programlama diliyle yazıldı?", a: ["Go", "COBOL", "Scratch", "Excel"],
+      i: "Go, hızlı ve sade bir dil. Botlar ve sunucular için çok kullanılır." },
   ],
   2: [ // Geliştirici: web ve Linux temelleri
     { q: "DNS ne işe yarar?", a: ["Alan adını IP adresine çevirir", "Dosyaları sıkıştırır", "Virüs tarar", "E-posta gönderir"],
@@ -293,6 +330,26 @@ const POOL = {
       i: "Python 101 eğitimimiz tam bunu anlatarak başladı 🐍" },
     { q: "Bir formu doldurup sunucuya veri göndermek için genelde hangi HTTP metodu kullanılır?", a: ["POST", "GET", "DELETE", "PING"],
       i: "GET veri ister, POST veri gönderir. \"Web Nasıl Çalışır?\" eğitiminin konusu!" },
+    { q: "HTML ne işe yarar?", a: ["Web sayfasının yapısını ve içeriğini tanımlar", "Veritabanı yönetir", "Sunucuyu soğutur", "Şifre kırar"],
+      i: "HTML iskelet, CSS kıyafet, JavaScript hareket. Frontend eğitimimizde hepsi var!" },
+    { q: "CSS ne işe yarar?", a: ["Web sayfasının görünümünü (renk, düzen) belirler", "Sayfayı veritabanına kaydeder", "Virüs tarar", "IP adresi dağıtır"],
+      i: "Bu oyundaki sarı renkler ve terminal görünümü de CSS ile yapıldı 💛" },
+    { q: "Linux terminalinde başka bir klasöre geçmek için hangi komut kullanılır?", a: ["<code>cd</code>", "<code>ls</code>", "<code>pwd</code>", "<code>cat</code>"],
+      i: "<code>pwd</code> şu an hangi klasörde olduğunu, <code>cat</code> dosyanın içeriğini gösterir." },
+    { q: "\"500 Internal Server Error\" hatası nerede bir sorun olduğunu gösterir?", a: ["Sunucuda", "Klavyende", "Monitöründe", "Farende"],
+      i: "5xx kodları sunucu tarafındaki sorunları gösterir. Yani bu sefer suç senin değil 😄" },
+    { q: "<code>localhost</code> hangi IP adresini gösterir?", a: ["127.0.0.1", "8.8.8.8", "192.168.0.1", "255.255.255.255"],
+      i: "localhost = kendi bilgisayarın. There's no place like 127.0.0.1 🏠" },
+    { q: "Linux'ta program kurup güncellemeye yarayan araçlara ne denir?", a: ["Paket yöneticisi", "Görev yöneticisi", "Ekran koruyucu", "Dosya sıkıştırıcı"],
+      i: "Paket yöneticileri GNU/Linux eğitimimizin konularından biriydi." },
+    { q: "GitHub'daki bir repoyu bilgisayarına indirmek için hangi komut kullanılır?", a: ["<code>git clone</code>", "<code>git copy</code>", "<code>git download</code>", "<code>git steal</code>"],
+      i: "Eğitim repolarımızı da <code>git clone</code> ile indirip hemen çalışmaya başlayabilirsin." },
+    { q: "Python'da bir liste nasıl yazılır?", a: ["<code>[1, 2, 3]</code>", "<code>&lt;1, 2, 3&gt;</code>", "<code>list: 1-2-3</code>", "<code>#1 2 3</code>"],
+      i: "Köşeli parantez = liste. <code>#</code> ise Python'da yorum satırı başlatır." },
+    { q: "HTTPS'teki \"S\" harfi neyi ifade eder?", a: ["Secure (güvenli)", "Super", "Speed", "Server"],
+      i: "HTTPS, HTTP trafiğini TLS ile şifreler." },
+    { q: "Ağ dünyasında \"port\" nedir?", a: ["Sunucudaki bir servisin dinlediği numaralı kapı", "Bir kablo türü", "Bir programlama dili", "Ekran çözünürlüğü"],
+      i: "Bir sunucu aynı anda 22'den SSH, 443'ten web hizmeti verebilir." },
   ],
   3: [ // Hacker: güvenlik kavramları
     { q: "Giriş formuna <code>' OR '1'='1</code> yazmak hangi saldırıya örnektir?", a: ["SQL Injection", "DDoS", "Phishing", "Brute force"],
@@ -315,6 +372,26 @@ const POOL = {
       i: "Büyük güç, büyük sorumluluk getirir: <code>sudo</code> ile çalıştırdığın her şeye dikkat et." },
     { q: "Bir şifreyi Base64 ile \"kodlamak\" onu güvenli yapar mı?", a: ["Hayır, kodlama şifreleme değildir", "Evet, kırılamaz", "Sadece Pazartesi günleri", "Evet, 256 bit şifreler"],
       i: "Base64 herkesin anında geri çevirebileceği bir kodlamadır, gizlilik sağlamaz." },
+    { q: "Man-in-the-middle (ortadaki adam) saldırısında saldırgan ne yapar?", a: ["İki taraf arasındaki iletişimi gizlice dinler ya da değiştirir", "Sunucuyu fiziksel olarak çalar", "Ekranını kırar", "Bilgisayarını kapatır"],
+      i: "Şifreli bağlantılar (HTTPS, SSH) bu saldırıya karşı en iyi korumadır." },
+    { q: "DDoS saldırısının amacı nedir?", a: ["Hizmeti sahte trafikle erişilemez hale getirmek", "Şifreleri çalmak", "Dosyaları yedeklemek", "E-posta göndermek"],
+      i: "Binlerce cihaz aynı anda istek gönderince sunucu gerçek kullanıcılara cevap veremez." },
+    { q: "Fidye yazılımı (ransomware) ne yapar?", a: ["Dosyaları şifreleyip açmak için para ister", "Bilgisayarı hızlandırır", "Reklamları engeller", "Otomatik yedek alır"],
+      i: "En iyi savunma: güncel sistem, dikkatli tıklama ve çevrimdışı yedek." },
+    { q: "Şifreyi hash'lemeden önce eklenen rastgele veriye ne denir?", a: ["Salt (tuz)", "Çerez (cookie)", "Başlık (header)", "Port"],
+      i: "Salt sayesinde aynı şifreler bile farklı hash'lere dönüşür, hazır tablolarla kırılamaz." },
+    { q: "Simetrik şifrelemenin özelliği nedir?", a: ["Şifreleme ve çözme için aynı anahtar kullanılır", "Her zaman iki farklı anahtar kullanılır", "Hiç anahtar kullanılmaz", "Sadece resimlerde çalışır"],
+      i: "Asimetrikte ise açık ve gizli olmak üzere iki anahtar vardır." },
+    { q: "\"Zero-day\" (sıfırıncı gün) açığı nedir?", a: ["Üreticinin henüz bilmediği ya da yamamadığı açık", "Her gece sıfırlanan şifre", "Takvim uygulamasındaki hata", "Hiç kullanılmamış bilgisayar"],
+      i: "Üreticinin düzeltmek için \"sıfır günü\" vardır. Bu yüzden çok tehlikelidir." },
+    { q: "Linux dosya izinlerindeki <code>r</code>, <code>w</code>, <code>x</code> neyi temsil eder?", a: ["Okuma, yazma, çalıştırma", "Kırmızı, beyaz, siyah", "Root, web, X sunucusu", "Yeniden başlat, bekle, çık"],
+      i: "<code>ls -l</code> ile dosyaların izinlerini görebilirsin. GNU/Linux eğitimimizin konusu!" },
+    { q: "Bilerek zafiyetli bırakılan uygulamalar (örn. PaüSiber'in vulnourblog'u) ne için kullanılır?", a: ["Güvenli ortamda saldırı ve savunmayı öğrenmek", "Gerçek siteleri hacklemek", "Reklam göstermek", "Kripto para kazmak"],
+      i: "İzinsiz sistemlere saldırmak suçtur. Pratik için bu tür eğitim ortamları ve CTF'ler var." },
+    { q: "Keylogger nedir?", a: ["Klavyede basılan tuşları gizlice kaydeden zararlı", "Klavye temizleme aracı", "Şifre yöneticisi", "Oyun kumandası"],
+      i: "Ortak bilgisayarlarda önemli hesaplarına girerken dikkatli ol." },
+    { q: "SSH'ta anahtarla giriş, şifreyle girişe göre neden daha güvenlidir?", a: ["Brute force ile tahmin edilmesi pratikte imkânsızdır", "Ekranda daha renkli görünür", "İnterneti hızlandırır", "Hiçbir farkı yoktur"],
+      i: "Gizli anahtar senin bilgisayarında kalır, sunucuda sadece açık anahtar durur." },
   ],
 };
 
@@ -389,6 +466,7 @@ let screen = "boot";
 let idleTimer = null, endTimer = null, endCountTimer = null, bootTyping = null;
 function show(id) {
   screen = id;
+  $("quitBtn").hidden = id === "boot"; // açılış ekranında zaten "oyun menüsü" butonu var
   document.querySelectorAll(".screen").forEach((s) => s.classList.toggle("active", s.id === id));
   resetIdle();
 }
@@ -437,14 +515,31 @@ $("nick").addEventListener("input", (e) => {
 
 /* ---------------- Oyun ---------------- */
 let G = null; // oyun durumu
+// Art arda oynayanlara aynı sorular gelmesin: her havuzda sorulanlar hatırlanır,
+// havuz bitene kadar sorulmamışlar seçilir. Sadece soru metinleri saklanır, kişisel veri yok.
+const SEEN_KEY = "pausiber_quiz_seen_v1";
+function pickFresh(level, n) {
+  const pool = POOL[level];
+  let seen = {};
+  try { seen = JSON.parse(localStorage.getItem(SEEN_KEY)) || {}; } catch (_) {}
+  let used = Array.isArray(seen[level]) ? seen[level].filter((t) => pool.some((q) => q.q === t)) : [];
+  const fresh = pool.filter((q) => !used.includes(q.q));
+  let chosen;
+  if (fresh.length >= n) {
+    chosen = pick(fresh, n);
+    used = used.concat(chosen.map((q) => q.q));
+  } else { // havuz bitti: kalanları al, eksikleri yeni turdan tamamla
+    chosen = shuffle(fresh.concat(pick(pool.filter((q) => !fresh.includes(q)), n - fresh.length)));
+    used = chosen.map((q) => q.q);
+  }
+  seen[level] = used;
+  try { localStorage.setItem(SEEN_KEY, JSON.stringify(seen)); } catch (_) {}
+  return chosen.map((q) => ({ ...q, lvl: level === "pau" ? 1 : level }));
+}
 function buildQuestions() {
-  const qs = [];
-  const lv1 = pick(POOL[1], 3).map((q) => ({ ...q, lvl: 1 }));
-  lv1.splice(Math.floor(Math.random() * 4), 0, { ...pick(POOL.pau, 1)[0], lvl: 1 });
-  qs.push(...lv1);
-  qs.push(...pick(POOL[2], 3).map((q) => ({ ...q, lvl: 2 })));
-  qs.push(...pick(POOL[3], 3).map((q) => ({ ...q, lvl: 3 })));
-  return qs;
+  const lv1 = pickFresh(1, 3);
+  lv1.splice(Math.floor(Math.random() * 4), 0, pickFresh("pau", 1)[0]);
+  return [...lv1, ...pickFresh(2, 3), ...pickFresh(3, 3)];
 }
 function startGame() {
   G = { qs: buildQuestions(), idx: -1, score: 0, correct: 0, streak: 0, joker: true,
@@ -632,10 +727,13 @@ document.addEventListener("keydown", (e) => {
   }
   if (["Meta", "Control", "Alt", "Shift", "Tab"].includes(e.key) || e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.key === "F11" || e.key === "F5") return;
+  if (e.repeat) return; // basılı tutulan tuş ekranları (ad, kurallar) atlatmasın
   resetIdle();
   if (e.code === "KeyM" && screen !== "name") {
     muted = !muted; $("soundHint").textContent = `[M] ses: ${muted ? "kapalı" : "açık"}`; return;
   }
+  if (e.key === "Escape" && (screen === "game" || screen === "levelup")) { e.preventDefault(); askQuit(); return; }
+  if (e.key === "Escape" && screen === "end") { goMenu(); return; }
   switch (screen) {
     case "boot":
       e.preventDefault();
@@ -666,6 +764,7 @@ document.addEventListener("keydown", (e) => {
   }
 });
 $("boot").addEventListener("click", begin);
+$("name").addEventListener("click", () => $("nick").focus()); // boşluğa tıklayınca ad kutusu odağı kaybetmesin
 $("rules").addEventListener("click", () => startGame());
 $("jokerBtn").addEventListener("click", useJoker);
 $("feedback").addEventListener("click", skipFeedback);
@@ -677,6 +776,21 @@ document.addEventListener("dragstart", (e) => e.preventDefault());
 let leaving = false;
 window.addEventListener("beforeunload", (e) => { if (leaving) return; e.preventDefault(); e.returnValue = ""; });
 function goMenu() { leaving = true; location.href = "index.html"; }
+// Oyun ortasında menüye dönüş: yanlışlıkla çıkılmasın diye 3 sn içinde ikinci basış gerekir
+const QUIT_TXT = "⏏ menü [ESC]";
+let quitArmedUntil = 0, quitReset = null;
+function askQuit() {
+  if (performance.now() < quitArmedUntil) return goMenu();
+  quitArmedUntil = performance.now() + 3000;
+  const b = $("quitBtn");
+  b.textContent = "Çıkmak için tekrar bas → menü"; b.classList.add("armed");
+  clearTimeout(quitReset);
+  quitReset = setTimeout(() => { quitArmedUntil = 0; b.textContent = QUIT_TXT; b.classList.remove("armed"); }, 3000);
+}
+$("quitBtn").addEventListener("click", (e) => {
+  e.stopPropagation(); e.currentTarget.blur();
+  if (screen === "game" || screen === "levelup") askQuit(); else goMenu();
+});
 $("menuBtn").addEventListener("click", (e) => { e.stopPropagation(); goMenu(); });
 
 /* ---------------- Arka plan: 0/1 yağmuru ---------------- */
